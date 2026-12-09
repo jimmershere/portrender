@@ -30,6 +30,7 @@ import json
 import math
 import os
 import random
+import re
 import time
 import urllib.error
 import urllib.request
@@ -70,6 +71,22 @@ def size_params(model: str, size: str) -> Dict[str, str]:
     long_side = max(w, h)
     tier = next((t for px, t in RES_TIERS if long_side <= px), "4K")
     return {"resolution": tier, "aspect_ratio": ratio}
+
+
+_UNSUPPORTED = re.compile(r"does not support:\s*([a-z_][a-z_, ]*)", re.I)
+# Fields a model may refuse that the request can safely do without. Never the
+# prompt, model, n or references: dropping those would change what is drawn.
+DROPPABLE = ("background", "quality", "output_format", "seed", "resolution", "aspect_ratio", "size")
+
+
+def unsupported_fields(message: str) -> List[str]:
+    """Parse OpenRouter's free 400, e.g. 'FLUX 3 Image does not support: background.'
+    (seen live 2026-12-09), into the droppable field names it lists."""
+    m = _UNSUPPORTED.search(message or "")
+    if not m:
+        return []
+    names = [x.strip().lower() for x in m.group(1).split(",")]
+    return [x for x in names if x in DROPPABLE]
 
 
 def _headers(api_key: str) -> Dict[str, str]:
@@ -151,7 +168,18 @@ def generate(prompt: str, *, api_key: str, model: str, n: int = 1, size: str = "
             if log:
                 log(f"[openrouter] {stopped}; not requesting more")
             break
-        resp = _post(f"{API_BASE}/images", body, api_key, timeout, max_retries, log, opener)
+        try:
+            resp = _post(f"{API_BASE}/images", body, api_key, timeout, max_retries, log, opener)
+        except ImagesError as exc:
+            drop = [f for f in unsupported_fields(str(exc)) if f in body]
+            if i > 0 or not drop:
+                raise
+            for f in drop:
+                body.pop(f)
+            if log:
+                log(f"[openrouter] {model} does not support {', '.join(drop)}: dropped, retrying once "
+                    "(the refusal is free)" + ("; output will NOT be transparent" if "background" in drop else ""))
+            resp = _post(f"{API_BASE}/images", body, api_key, timeout, max_retries, log, opener)
         calls += 1
         usage = resp.get("usage") or {}
         cost += float(usage.get("cost") or 0)

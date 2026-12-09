@@ -73,6 +73,32 @@ class TestGenerate(unittest.TestCase):
         self.assertAlmostEqual(res.usage["cost_usd"], 0.0225)
         self.assertEqual(op.headers.get("Authorization"), "Bearer k")
 
+    def test_unsupported_field_is_dropped_once_and_logged(self):
+        """Live 2026-12-09: FLUX 3.1 answered a transparent-background draft with a free
+        400 'does not support: background.' The request drops that field and retries once."""
+        import urllib.error
+
+        class Refuses(FakeOpener):
+            def open(self, req, timeout=None):
+                body = json.loads(req.data.decode())
+                if "background" in body:
+                    self.bodies.append(body)
+                    raise urllib.error.HTTPError(req.full_url, 400, "Bad Request", {}, io.BytesIO(json.dumps(
+                        {"error": {"message": "Black Forest Labs FLUX 3 Image does not support: background."}}).encode()))
+                return super().open(req, timeout)
+
+        op, logged = Refuses(), []
+        res = orim.generate("a hen", api_key="k", model="black-forest-labs/flux-3-1-image", n=2,
+                            background="transparent", opener=op, log=logged.append)
+        self.assertEqual(len(res.images), 2)
+        self.assertEqual(["background" in b for b in op.bodies], [True, False, False])
+        self.assertIn("NOT be transparent", logged[0])
+
+    def test_unsupported_parser_drops_only_safe_fields(self):
+        self.assertEqual(orim.unsupported_fields("X does not support: background, seed."), ["background", "seed"])
+        self.assertEqual(orim.unsupported_fields("X does not support: prompt"), [])
+        self.assertEqual(orim.unsupported_fields("HTTP 400: rate limited"), [])
+
     def test_cap_stops_further_requests(self):
         op = FakeOpener(cost=0.20)
         res = orim.generate("x", api_key="k", model="openai/gpt-image-2.6-flare", n=4,
