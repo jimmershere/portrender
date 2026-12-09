@@ -349,7 +349,8 @@ def cmd_edit(a: argparse.Namespace) -> int:
     label = a.label or (f"edit-{jobs.read(j)['label']}" if parent else f"edit-{Path(a.source).stem}")
     man = jobs.create(kind="edit", prompt=text, label=label, brand=brand.slug if brand else None,
                       template=tpl.name if tpl else None, vars=user_vars, parent=parent, sources=sources,
-                      input_fidelity=a.fidelity, notes=a.notes or "", **p)
+                      input_fidelity=a.fidelity, notes=a.notes or "",
+                      tags=a.tags.split(",") if a.tags else [], **p)
     if a.mask:
         man["mask"] = str(Path(a.mask).resolve())
         jobs.write(man)
