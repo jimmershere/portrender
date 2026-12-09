@@ -16,6 +16,10 @@ Run from the repo root so `prompts/` and `brands/` resolve.
 - jimmer wants to expand the reusable prompt library, or onboard a new brand.
 - jimmer wants a batch of variations reviewed and the good ones pushed onward.
 
+**Also in Tinker (2026-12-09):** the hub's Art Director (Images tab → Brief…, or the chat tool
+`art_direct`) writes concepts from a brief with Sonnet and renders them as drafts under the
+$20/day budget. Prompt writing by an LLM lives there, in the hub — never in portrender itself.
+
 ## The loop (human in the loop, always)
 
 1. **Pick brand + template.** `portrender templates` · `portrender brands`.
