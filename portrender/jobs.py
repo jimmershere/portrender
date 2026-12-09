@@ -23,7 +23,7 @@ import time
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional
 
-from . import config, openai_images, prompts
+from . import config, openai_images, openrouter_images, prompts
 from .brands import Brand
 
 MANIFEST = "render.json"
@@ -178,10 +178,20 @@ def run(jid: str, *, api_key: Optional[str] = None, dry_run: bool = False) -> Di
     man = read(jid)
     if man.get("status") == "done":
         return man
-    key = api_key or config.api_key()
+    via_or = openrouter_images.is_openrouter_model(man["model"])
+    key = api_key or config.key_for(man["model"])
+    refusal = None
     if not key and not dry_run:
+        refusal = f"{config.key_name_for(man['model'])} not set (env or one of PORTRENDER_ENV_FILES)"
+    elif via_or and not dry_run:
+        est = (config.price_for(man["model"], man["quality"]) or 0) * int(man["n"])
+        refusal = config.spend_guard_refusal()
+        if not refusal and est > config.MAX_JOB_USD:
+            refusal = (f"estimated ${est:.2f} for {man['n']} image(s) exceeds the per-job cap "
+                       f"${config.MAX_JOB_USD:.2f} (PORTRENDER_MAX_JOB_USD)")
+    if refusal:
         man["status"] = "error"
-        man["error"] = "OPENAI_API_KEY not set (env or one of PORTRENDER_ENV_FILES)"
+        man["error"] = refusal
         write(man)
         log(jid, man["error"])
         return man
@@ -197,6 +207,17 @@ def run(jid: str, *, api_key: Optional[str] = None, dry_run: bool = False) -> Di
             blobs = [_placeholder_png(f"{man['label']} #{i + 1}") for i in range(man["n"])]
             revised = [None] * len(blobs)
             usage: Dict[str, Any] = {"dry_run": True}
+        elif via_or:
+            refs = [Path(x).read_bytes() for x in man.get("sources", [])] if man["kind"] == "edit" else []
+            if man.get("mask"):
+                log(jid, "note: masks are not sent to OpenRouter; the prompt must say what to change")
+            log(jid, f"{man['kind']} via openrouter {man['model']} n={man['n']} size={man['size']} "
+                     f"q={man['quality']} refs={len(refs)} cap=${config.MAX_JOB_USD:.2f}")
+            res = openrouter_images.generate(
+                man["prompt"], api_key=key, model=man["model"], n=man["n"], size=man["size"],
+                quality=man["quality"], background=man["background"], output_format=ext,
+                references=refs, max_usd=config.MAX_JOB_USD, log=lambda m: log(jid, m))
+            blobs, revised, usage = res.images, res.revised_prompts, res.usage
         elif man["kind"] == "edit":
             srcs = [Path(s).read_bytes() for s in man.get("sources", [])]
             mask = None
@@ -227,8 +248,12 @@ def run(jid: str, *, api_key: Optional[str] = None, dry_run: bool = False) -> Di
             })
         man["images"] = images
         man["usage"] = usage
-        per = config.price_for(man["model"], man["quality"])
-        man["cost_estimate"] = round(per * len(images), 4) if per else None
+        if isinstance(usage, dict) and usage.get("cost_usd") is not None:
+            man["cost_usd"] = usage["cost_usd"]          # billed, from OpenRouter
+            man["cost_estimate"] = usage["cost_usd"]
+        else:
+            per = config.price_for(man["model"], man["quality"])
+            man["cost_estimate"] = round(per * len(images), 4) if per else None
         man["status"] = "done"
         man["elapsed_s"] = round(time.time() - t0, 1)
         log(jid, f"done: {len(images)} image(s) in {man['elapsed_s']}s")
@@ -347,4 +372,5 @@ def costs(limit: int = 10000) -> Dict[str, Any]:
         b = man.get("brand") or "-"
         by_brand[b] = round(by_brand.get(b, 0.0) + c, 4)
     return {"images": n, "usd_estimate": round(total, 2), "by_brand": by_brand,
-            "note": "estimate from PRICE_TABLE in config.py — unverified against the live pricing page"}
+            "billed_usd": round(sum(m.get("cost_usd") or 0 for m in list_jobs(limit=limit)), 4),
+            "note": "OpenRouter jobs carry the billed cost (cost_usd); OpenAI-direct jobs are PRICE_TABLE estimates"}

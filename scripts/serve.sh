@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # serve.sh — start/stop/status the portrender web UI as a detached process.
-#   scripts/serve.sh start [--host 0.0.0.0] [--port 3070] [--dry-run]
+#   scripts/serve.sh start [--iface enp2s0 | --host 127.0.0.1] [--port 3070] [--dry-run]
 #   scripts/serve.sh stop | status | restart | logs
 # Same shape as parts-triage's ./serve.sh. For a boot-persistent service use
 # scripts/install-user-service.sh instead (systemd user unit, needs linger).

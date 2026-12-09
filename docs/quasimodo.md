@@ -1,7 +1,8 @@
 # Running portrender on quasimodo
 
-quasimodo (192.168.0.28, user `jimbro`, `ssh quasimodo` / `quasimodo-lan` from pop-os)
-is where the web UI should live so it is reachable from any machine on the LAN. pop-os
+quasimodo (user `jimbro`, `ssh quasimodo` / `quasimodo-lan` from pop-os — **by name, never
+by lease**; the `192.168.0.28` here died 2026-09-26) is where the web UI should live so it
+is reachable from the fleet LAN. pop-os
 runs no sshd, so everything is pushed *to* quasimodo, never pulled from pop-os.
 
 > **Every IP in this file is a DHCP lease, not a fixture.** Both hosts have already moved
@@ -68,7 +69,7 @@ python3 -m portrender render -p "smoke" --dry-run -n 1
 Quick:
 
 ```bash
-scripts/serve.sh start --host 0.0.0.0 --port 3070     # nohup/setsid, pid in data/portrender.pid
+scripts/serve.sh start --iface enp2s0 --port 3070     # nohup/setsid, pid in data/portrender.pid
 scripts/serve.sh status
 ```
 
@@ -76,11 +77,11 @@ Persistent (survives logout once `sudo loginctl enable-linger jimbro` has been r
 
 ```bash
 loginctl show-user "$USER" -p Linger          # want Linger=yes; else: sudo loginctl enable-linger $USER
-scripts/install-user-service.sh --host 0.0.0.0 --port 3070
+scripts/install-user-service.sh --iface enp2s0 --port 3070
 systemctl --user status portrender
 ```
 
-Open **http://192.168.0.28:3070** from pop-os. If nothing answers, check ufw / firewalld on
+Open **http://quasimodo:3070** from pop-os. If nothing answers, check ufw / firewalld on
 quasimodo for ports 3070 (portrender) and 3053 (clemtock).
 
 ## 4. Update loop
@@ -108,5 +109,5 @@ rsync -az quasimodo:/app/portrender/data/renders/ /app/portrender/data/renders/
 Exports (`--to tee-empire|clemtock|au2`) are local file copies, so run them on the host that
 holds the target checkout. On quasimodo all three live under `/app` (`/app/tee-empire`,
 `/app/clemtock`, `/app/AU2`), which is the point of running portrender there. From pop-os,
-`--to clemtock` needs `CLEMTOCK_DIR` pointing at a local checkout and `CLEMTOCK_URL=http://192.168.0.28:3053`
+`--to clemtock` needs `CLEMTOCK_DIR` pointing at a local checkout and `CLEMTOCK_URL=http://quasimodo:3053`
 for the rescan poke; the plain file copy does not cross hosts.
