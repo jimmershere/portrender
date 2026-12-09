@@ -53,7 +53,7 @@ python3 -m portrender approve 20260921-105452-need-some-eggs 1 --note "keeper"
 python3 -m portrender edit 20260921-105452-need-some-eggs:1 -p "make the hen wink" --fidelity high
 
 # … or from the browser
-python3 -m portrender serve                 # http://127.0.0.1:3070  (quasimodo: --host 0.0.0.0)
+python3 -m portrender serve                 # http://127.0.0.1:3070  (quasimodo: --iface enp2s0)
 
 # hand off (local file drops only — publishing stays gated in the target tool)
 python3 -m portrender export JOB 1 --to tee-empire --text "EST. 2024" --placement back

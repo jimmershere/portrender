@@ -51,11 +51,11 @@ ssh "$HOST" 'bash -s' <<'REMOTE'
 set -u
 echo "== quasimodo: $(python3 --version 2>&1)  linger=$(loginctl show-user "$USER" -p Linger --value 2>/dev/null || echo ?)"
 cd /app/portrender && python3 -m portrender doctor 2>/dev/null | grep -E '"api_key_present"|"clemtock_present"|"tee_empire_present"|"au2_present"' || true
-if systemctl --user is-enabled portrender.service >/dev/null 2>&1; then systemctl --user restart portrender.service; else bash scripts/install-user-service.sh --host 0.0.0.0 --port 3070 || scripts/serve.sh start --host 0.0.0.0; fi
+if systemctl --user is-enabled portrender.service >/dev/null 2>&1; then systemctl --user restart portrender.service; else bash scripts/install-user-service.sh --iface enp2s0 --port 3070 || scripts/serve.sh start --iface enp2s0; fi
 if [ -d /app/clemtock/backend ]; then
   cd /app/clemtock
   [ -d node_modules/playwright-core ] || echo "!! clemtock: run bash scripts/quasimodo-setup.sh once (apt packages + npm install)"
-  if systemctl --user is-enabled clemtock.service >/dev/null 2>&1; then systemctl --user restart clemtock.service; else bash scripts/install-user-service.sh --host 0.0.0.0 --port 3053 || scripts/serve.sh start; fi
+  if systemctl --user is-enabled clemtock.service >/dev/null 2>&1; then systemctl --user restart clemtock.service; else bash scripts/install-user-service.sh --iface enp2s0 --port 3053 || scripts/serve.sh start; fi
 fi
 sleep 2
 for p in 3070 3053; do printf 'http://%s:%s -> %s\n' "$(hostname -I | awk '{print $1}')" "$p" "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:$p/ || echo down)"; done

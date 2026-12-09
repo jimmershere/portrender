@@ -12,7 +12,7 @@
 # Run this FROM pop-os. It drives quasimodo over ssh.
 #
 # What it sets up
-#   quasimodo  exports /app/portrender/data  to 192.168.0.247 ONLY
+#   quasimodo  exports /app/portrender/data  to pop-os ONLY
 #   pop-os     mounts it at /mnt/quasimodo-renders, and fstab keeps it across reboots
 #
 # Why rw and not ro: the human-in-the-loop gate writes approvals into
@@ -24,8 +24,10 @@
 set -uo pipefail
 
 QUASI_HOST="${QUASI_HOST:-quasimodo}"
-QUASI_IP="${QUASI_IP:-192.168.0.28}"   # DHCP — verify before running
-POPOS_IP="${POPOS_IP:-192.168.0.247}"  # DHCP — verify before running
+# Names, not leases: the fleet router (portberries) is authoritative DNS for these,
+# and every literal that used to sit here was a dead lease by the time it was read.
+QUASI_IP="${QUASI_IP:-quasimodo}"
+POPOS_IP="${POPOS_IP:-pop-os}"
 EXPORT_DIR="${EXPORT_DIR:-/app/portrender/data}"
 MOUNT_POINT="${MOUNT_POINT:-/mnt/quasimodo-renders}"
 EXPORT_LINE="$EXPORT_DIR ${POPOS_IP}(rw,sync,no_subtree_check)"

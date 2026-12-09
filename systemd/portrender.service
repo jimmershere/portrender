@@ -2,12 +2,17 @@
 [Unit]
 Description=portrender web UI + API (Portwright image render/review)
 After=network-online.target
+# --iface fails closed, so a slow DHCP lease must be retried rather than
+# giving up permanently. These are [Unit] directives -- in [Service] the
+# interval is silently ignored.
+StartLimitIntervalSec=120
+StartLimitBurst=30
 
 [Service]
 Type=simple
 WorkingDirectory=@ROOT@
 # .env is read by the app itself (PORTRENDER_ENV_FILES); nothing secret lives in this unit.
-ExecStart=@PYTHON@ -m portrender serve --host @HOST@ --port @PORT@
+ExecStart=@PYTHON@ -m portrender serve @BINDARGS@ --port @PORT@
 Restart=on-failure
 RestartSec=3
 Environment=PYTHONUNBUFFERED=1

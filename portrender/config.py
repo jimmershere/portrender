@@ -48,6 +48,54 @@ KNOWN_MODELS = [
     "gpt-image-1-mini",
     "chatgpt-image-latest",
 ]
+
+
+def _known_models() -> List[str]:
+    return KNOWN_MODELS + [m for m in OPENROUTER_MODELS if m not in KNOWN_MODELS]
+
+# OpenRouter backend (2026-12-08). Any model slug with a "/" routes through
+# openrouter_images; names without one still go to the OpenAI Images API direct.
+# Prices below are OpenRouter's published per-output-image list prices read from
+# GET /api/v1/images/models/<id>/endpoints on 2026-12-08 ("~" = token-billed,
+# estimated). They gate the pre-flight cap only; the manifest records the real
+# usage.cost OpenRouter returns.
+OPENROUTER_MODELS: Dict[str, str] = {
+    "black-forest-labs/flux-3-1-image": "draft tier: $0.0075 low-1K / $0.015 high-1K; edits, 10 refs",
+    "black-forest-labs/flux-3-image-klein": "$0.009 at 1K; fast, edits",
+    "recraft/recraft-v4.1-flash": "$0.007; text-to-image only",
+    "bytedance-seed/seedream-5-5": "$0.02 (1K) / $0.035 hi-res; transparent bg, 10 refs",
+    "qwen/qwen-image-3-pro": "$0.04 (1K) / $0.075 (2K); best small-text rendering; +$0.003 per INPUT ref",
+    "google/gemini-nano-banana-3": "~$0.04 at 1K (token-billed); 14 refs; strong character consistency",
+    "recraft/recraft-v4.1-vector": "$0.08; SVG output — print-ready merch line art",
+    "openai/gpt-image-2.6-flare": "~$0.13-0.19 high 1024 (token-billed); same family as the house default",
+    "openai/gpt-image-2.6-sunburst": "~$0.13-0.19 high 1024 (token-billed); edit precision",
+    "openai/gpt-image-2.5-flare": "~$0.13-0.19 high 1024 (token-billed); the current house default, via OpenRouter",
+}
+OPENROUTER_PRICE: Dict[str, float] = {
+    "black-forest-labs/flux-3-1-image|low": 0.0075,
+    "black-forest-labs/flux-3-1-image": 0.015,
+    "black-forest-labs/flux-3-image-klein": 0.009,
+    "recraft/recraft-v4.1-flash": 0.007,
+    "bytedance-seed/seedream-5-5": 0.035,
+    "qwen/qwen-image-3-pro": 0.075,
+    "google/gemini-nano-banana-3": 0.05,
+    "recraft/recraft-v4.1-vector": 0.08,
+    "openai/*": 0.20,
+    "*": 0.20,
+}
+# `render --draft`: cheapest acceptable-looking model for exploring a prompt.
+DRAFT_MODEL = os.environ.get("PORTRENDER_DRAFT_MODEL", "black-forest-labs/flux-3-1-image")
+DRAFT_QUALITY = os.environ.get("PORTRENDER_DRAFT_QUALITY", "low")
+# Hard per-job ceiling for OpenRouter jobs, checked before the job (estimate) and
+# between images (real cost). Raise it per run with PORTRENDER_MAX_JOB_USD.
+MAX_JOB_USD = float(os.environ.get("PORTRENDER_MAX_JOB_USD", "2.00"))
+# Per-clip ceiling for OpenRouter video (2026-12-08). A 30 s talking head on HeyGen
+# Avatar 6 Turbo is ~$1.50; raise per run with PORTRENDER_MAX_VIDEO_USD.
+MAX_VIDEO_USD = float(os.environ.get("PORTRENDER_MAX_VIDEO_USD", "3.00"))
+# Tinker's spend guard. If the file exists and says tripped, OpenRouter jobs refuse.
+SPEND_GUARD_FILE = Path(os.environ.get("PORTRENDER_SPEND_GUARD",
+                                       "/app/portwright-hub/data/spend-guard.json"))
+
 DEFAULT_SIZE = os.environ.get("PORTRENDER_SIZE", "1024x1024")
 DEFAULT_QUALITY = os.environ.get("PORTRENDER_QUALITY", "high")   # PR-1
 DEFAULT_BACKGROUND = os.environ.get("PORTRENDER_BACKGROUND", "auto")
@@ -60,6 +108,37 @@ BACKGROUNDS = ["auto", "transparent", "opaque"]
 # Web UI / API
 DEFAULT_HOST = os.environ.get("PORTRENDER_HOST", "127.0.0.1")
 DEFAULT_PORT = int(os.environ.get("PORTRENDER_PORT", "3070"))
+
+
+def iface_ipv4(name: str) -> str:
+    """The global IPv4 address currently on interface ``name``.
+
+    Why this exists: binding the review UI to ``0.0.0.0`` puts an
+    unauthenticated service on *every* network the host is attached to, and
+    quasimodo is attached to two -- the fleet LAN and the household wifi.
+    Binding to a literal address instead breaks the fleet rule against
+    hardcoding a LAN IP (that rule was written after a moved lease took Kodi
+    down for three weeks). An interface name is the only identifier that is
+    both specific and stable, so ``serve --iface enp2s0`` is the supported way
+    to expose this UI.
+
+    Raises OSError if the interface is absent or carries no IPv4. Callers must
+    let that propagate -- failing to start is correct; falling back to
+    ``0.0.0.0`` would silently restore the exposure this replaces.
+    """
+    import fcntl
+    import socket
+    import struct
+
+    SIOCGIFADDR = 0x8915
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        packed = fcntl.ioctl(
+            sock.fileno(), SIOCGIFADDR, struct.pack("256s", name.encode()[:15])
+        )
+    finally:
+        sock.close()
+    return socket.inet_ntoa(packed[20:24])
 
 # Sibling ventures (all optional; probed at runtime, never required)
 TEE_EMPIRE_DIR = Path(os.environ.get("TEE_EMPIRE_DIR", "/app/tee-empire"))
@@ -133,7 +212,48 @@ def api_key() -> Optional[str]:
     return key or None
 
 
+def openrouter_key() -> Optional[str]:
+    """OPENROUTER_API_KEY from env or PORTRENDER_ENV_FILES. Deliberately NOT read from
+    the hub's .env: that file stores its OpenRouter key as OPENAI_API_KEY, and loading
+    it here would shadow portrender's real OpenAI key."""
+    key = os.environ.get("OPENROUTER_API_KEY")
+    if not key:
+        load_env()
+        key = os.environ.get("OPENROUTER_API_KEY")
+    return key or None
+
+
+def key_for(model: str) -> Optional[str]:
+    return openrouter_key() if "/" in (model or "") else api_key()
+
+
+def key_name_for(model: str) -> str:
+    return "OPENROUTER_API_KEY" if "/" in (model or "") else "OPENAI_API_KEY"
+
+
+def spend_guard_refusal() -> Optional[str]:
+    """Why Tinker's spend guard forbids cloud spend right now, or None.
+
+    Only a guard that exists and reads tripped refuses. A missing file is not a
+    refusal (portrender runs on quasimodo too, where the hub does not); the
+    per-job cap still applies there."""
+    import json
+    try:
+        st = json.loads(SPEND_GUARD_FILE.read_text())
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError):
+        return f"spend guard {SPEND_GUARD_FILE} is unreadable (fail closed)"
+    if st.get("tripped"):
+        return f"Tinker's spend guard is tripped ({st.get('trip_reason') or 'cap reached'})"
+    return None
+
+
 def price_for(model: str, quality: str) -> Optional[float]:
+    if "/" in (model or ""):
+        return (OPENROUTER_PRICE.get(f"{model}|{quality}") or OPENROUTER_PRICE.get(model)
+                or (OPENROUTER_PRICE["openai/*"] if model.startswith("openai/") else None)
+                or OPENROUTER_PRICE["*"])
     table = dict(PRICE_TABLE)
     raw = os.environ.get("PORTRENDER_PRICE_JSON")
     if raw:
@@ -159,7 +279,7 @@ def describe() -> Dict[str, object]:
         "brands": str(BRANDS_DIR),
         "model": DEFAULT_MODEL,
         "edit_model": DEFAULT_EDIT_MODEL,
-        "known_models": KNOWN_MODELS,
+        "known_models": _known_models(),
         "size": DEFAULT_SIZE,
         "quality": DEFAULT_QUALITY,
         "background": DEFAULT_BACKGROUND,
@@ -174,4 +294,10 @@ def describe() -> Dict[str, object]:
         "au2_dir": str(AU2_DIR),
         "au2_present": AU2_DIR.is_dir(),
         "api_key_present": bool(api_key()),
+        "openrouter_key_present": bool(openrouter_key()),
+        "openrouter_models": OPENROUTER_MODELS,
+        "draft_model": DRAFT_MODEL,
+        "max_job_usd": MAX_JOB_USD,
+        "max_video_usd": MAX_VIDEO_USD,
+        "spend_guard": str(SPEND_GUARD_FILE),
     }

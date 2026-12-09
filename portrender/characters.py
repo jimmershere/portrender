@@ -71,6 +71,22 @@ class Character:
         return self.has_art and bool(self.voice_id)
 
     @property
+    def voice_ref(self) -> Optional[Path]:
+        """A WAV to clone with Chatterbox (voice.json "reference" or "source_audio"), if present."""
+        for k in ("reference", "source_audio"):
+            v = self.voice.get(k)
+            if v:
+                p = Path(v) if Path(v).is_absolute() else self.dir / v
+                if p.is_file():
+                    return p
+        return None
+
+    @property
+    def can_openrouter(self) -> bool:
+        """OpenRouter avatar models need only the photo; the voice is made locally."""
+        return self.has_art
+
+    @property
     def voice_id(self) -> str:
         return str(self.voice.get("voice_id") or "")
 
@@ -85,6 +101,8 @@ class Character:
             out.append("heygen")
         if self.can_local:
             out.append("cartoon")
+        if self.can_openrouter:
+            out.append("openrouter")
         return out
 
     @property
@@ -118,6 +136,8 @@ class Character:
             "mouth_count": len(self.mouths),
             "can_local": self.can_local,
             "can_heygen": self.can_heygen,
+            "can_openrouter": self.can_openrouter,
+            "voice_ref": str(self.voice_ref) if self.voice_ref else None,
             "voice_id": self.voice_id,
             "talking_photo_id": self.talking_photo_id,
             "engines": self.engines,

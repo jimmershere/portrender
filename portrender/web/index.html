@@ -232,6 +232,7 @@ main { display: grid; grid-template-columns: 350px 1fr; flex: 1; min-height: 0; 
   <div class="row" id="v-engines" style="gap:10px">
     <label class="chk"><input type="radio" name="v-engine" value="heygen" checked> HeyGen <span class="muted">(~$0.02/s)</span></label>
     <label class="chk"><input type="radio" name="v-engine" value="cartoon"> Local <span class="muted">(free, crude)</span></label>
+    <label class="chk"><input type="radio" name="v-engine" value="openrouter"> OpenRouter <span class="muted">(~$0.05/s, free voice)</span></label>
   </div>
   <label class="f">Script <span class="muted">(what they say)</span></label>
   <textarea id="v-text" rows="4" placeholder="Appearance Unlimited, Traverse City. Nobody is coming to save your paint job."></textarea>
@@ -437,8 +438,10 @@ function renderTop() {
   const st = S.state;
   $('#ver').textContent = 'v' + (st.version || '?');
   document.title = `portrender ${st.version || ''}`;
-  const k = $('#ind-key'); k.textContent = st.config.api_key_present ? 'api key ●' : 'api key MISSING';
-  k.className = 'ind ' + (st.config.api_key_present ? 'ok' : 'bad');
+  const anyKey = st.config.api_key_present || st.config.openrouter_key_present;
+  const k = $('#ind-key');
+  k.textContent = anyKey ? `keys: openai ${st.config.api_key_present ? '●' : '○'} openrouter ${st.config.openrouter_key_present ? '●' : '○'}` : 'api key MISSING';
+  k.className = 'ind ' + (anyKey ? 'ok' : 'bad');
   $('#ind-dry').classList.toggle('hidden', !st.dry_run);
   const c = st.costs || {};
   $('#spend').innerHTML = `<span class="spend-lbl muted">spend </span><b>${usd(c.usd_estimate || 0)}</b> <span class="muted">/ ${c.images || 0} imgs</span>`;
@@ -496,8 +499,13 @@ async function submitVideo() {
   ls.set('v-aspect', $('#v-aspect').value);
   const btn = $('#btn-video'); btn.disabled = true;
   try {
-    const r = await api('/api/video', { character: c, text, engine,
-      aspect: $('#v-aspect').value, label: $('#v-label').value });
+    const body = { character: c, text, engine, aspect: $('#v-aspect').value, label: $('#v-label').value };
+    let r = await api('/api/video', body);
+    if (r.needs_confirm) {
+      const e = r.estimate;
+      if (!confirm(`${e.model}\n~${Math.round(e.seconds)} s at ${e.resolution || 'default'}: about $${e.usd.toFixed(2)}\n(${e.priced_from}; cap $${e.cap_usd.toFixed(2)})\n\nRender and spend this?`)) return;
+      r = await api('/api/video', Object.assign({ confirm: true, confirm_usd: e.usd }, body));
+    }
     toast(`queued ${r.job.id}`);
     await loadJobs();
   } catch (e) { oops(e); }

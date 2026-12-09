@@ -1,8 +1,13 @@
 """Web UI + JSON API on a stdlib ``ThreadingHTTPServer``.
 
-Binds 127.0.0.1:3070 by default. On quasimodo run ``portrender serve --host
-0.0.0.0`` and open http://192.168.0.20:3070 from pop-os — LAN-only, no auth,
-per fleet rule 2 (build for one operator first).
+Binds 127.0.0.1:3070 by default, and that default is deliberate. On quasimodo
+run ``portrender serve --iface enp2s0`` and open **http://quasimodo:3070** from
+pop-os — no auth, per fleet rule 2 (build for one operator first).
+
+Two corrections recorded here because both bit us (2026-11-18). ``--host
+0.0.0.0`` does not mean "the LAN"; quasimodo is on two networks, so it also
+served this unauthenticated UI to the household wifi. And ``192.168.0.20`` is
+a lease that died 2026-09-26 — address fleet hosts by name.
 
 Renders are executed as subprocesses of the CLI (``portrender run JOB``) so
 the UI and the terminal share one code path; the job's ``render.json`` is the
@@ -86,7 +91,7 @@ def api_state() -> Dict[str, Any]:
         "brands": [b.summary() for b in brands_mod.list_brands()],
         "characters": [c.summary() for c in characters.roster()],
         "templates": [t.summary() for t in prompts.list_templates()],
-        "models": config.KNOWN_MODELS, "qualities": config.QUALITIES, "sizes": config.SIZES,
+        "models": config._known_models(), "qualities": config.QUALITIES, "sizes": config.SIZES,
         "backgrounds": config.BACKGROUNDS, "subjects": ["none", "cartoon_mascot", "humanoid", "animal", "typography_only", "product"],
         "export_targets": export_mod.targets_available(), "running": running(), "costs": jobs.costs(),
         "refs": sorted(p.name for p in config.REFS_DIR.glob("*") if p.is_file()) if config.REFS_DIR.is_dir() else [],
@@ -141,11 +146,31 @@ def api_render(b: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def api_video(b: Dict[str, Any]) -> Dict[str, Any]:
-    """Queue a talking-character video. Rendering happens in clemtock (see video.py)."""
+    """Queue a talking-character video (see video.py for the engines).
+
+    engine=openrouter is two-step: without ``confirm`` the reply is an estimate and
+    nothing is queued; the UI shows it and re-posts with ``confirm: true`` and the
+    ``confirm_usd`` it showed."""
+    engine = str(b.get("engine") or "").lower()
+    text = str(b.get("text") or "").strip()
+    confirm_usd = None
+    if engine == "openrouter":
+        try:
+            est = video_mod.quote({"model": str(b.get("model") or video_mod.orv.DEFAULT_TALKING_MODEL),
+                                   "prompt": text, "resolution": str(b.get("resolution") or "")})
+        except Exception as e:  # noqa: BLE001
+            raise ApiError(f"could not price the clip: {e}")
+        if est["usd"] > est["cap_usd"]:
+            raise ApiError(f"estimated ${est['usd']:.2f} is over the per-clip cap ${est['cap_usd']:.2f}")
+        if not b.get("confirm"):
+            return {"needs_confirm": True, "estimate": est}
+        confirm_usd = float(b.get("confirm_usd") or est["usd"])
     man = video_mod.create(
-        character=str(b.get("character") or ""), text=str(b.get("text") or "").strip(),
-        engine=str(b.get("engine") or ""), label=str(b.get("label") or ""),
-        aspect=str(b.get("aspect") or "9:16"), notes=str(b.get("notes") or ""))
+        character=str(b.get("character") or ""), text=text,
+        engine=engine, label=str(b.get("label") or ""),
+        aspect=str(b.get("aspect") or "9:16"), notes=str(b.get("notes") or ""),
+        model=str(b.get("model") or ""), resolution=str(b.get("resolution") or ""),
+        confirm_usd=confirm_usd)
     spawn(man["id"])
     return {"job": jobs.summarize(man)}
 
@@ -373,7 +398,9 @@ def serve(host: str = config.DEFAULT_HOST, port: int = config.DEFAULT_PORT, dry_
     httpd = ThreadingHTTPServer((host, port), Handler)
     httpd.daemon_threads = True
     key = "present" if config.api_key() else "MISSING"
-    print(f"portrender {__version__} serving on http://{host}:{port}  (OPENAI_API_KEY {key}"
+    okey = "present" if config.openrouter_key() else "MISSING"
+    print(f"portrender {__version__} serving on http://{host}:{port}  (OPENAI_API_KEY {key}, "
+          f"OPENROUTER_API_KEY {okey}"
           f"{', DRY-RUN' if dry_run else ''})", flush=True)
     try:
         httpd.serve_forever()

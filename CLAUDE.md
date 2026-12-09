@@ -1,7 +1,8 @@
 # CLAUDE.md — portrender (`/app/portrender`)
 
 Image render → review → hand-off automation for the Portwright ventures, on the
-OpenAI Images API ("ChatGPT Images"). Fleet context and constraints:
+OpenAI Images API ("ChatGPT Images") **or OpenRouter's image API** (any `author/model`
+slug, 2026-12-08 — [`docs/openrouter.md`](docs/openrouter.md)). Fleet context and constraints:
 [`../CLAUDE.md`](../CLAUDE.md). Design: [`docs/DESIGN.md`](docs/DESIGN.md).
 Running it on quasimodo: [`docs/quasimodo.md`](docs/quasimodo.md).
 Agent workflow: [`.claude/skills/portrender/SKILL.md`](.claude/skills/portrender/SKILL.md).
@@ -12,11 +13,12 @@ Agent workflow: [`.claude/skills/portrender/SKILL.md`](.claude/skills/portrender
 |---|---|
 | Runtime | Python ≥ 3.11, **stdlib only** (pop-os has no pip). Pillow optional for thumbnails. |
 | CLI | `python3 -m portrender …` — `render`, `edit`, `ls`, `approve/reject/star`, `export`, `serve`, `doctor` |
-| Web UI | `portrender serve [--host 0.0.0.0] [--port 3070]` — LAN-only, no auth, keyboard-driven review |
+| Web UI | `portrender serve [--iface enp2s0 \| --host 127.0.0.1] [--port 3070]` — **loopback by default**; no auth, so `--iface` exposes it on exactly one NIC and `0.0.0.0` is never used. Keyboard-driven review |
 | Prompts | `prompts/templates/*.toml` — 17 reusable templates; brand facts in `brands/*.toml` |
 | Brands | `maddhatch`, `au2`, `icenstone`, `earl_biggers` |
 | State | `data/renders/<job>/render.json` + PNGs. No database. `data/` is gitignored. |
-| Tests | `python3 -m unittest discover -s tests -t .` (17, no network) · `scripts/smoke.sh` |
+| Tests | `python3 -m unittest discover -s tests -t .` (**55**, no network) · `scripts/smoke.sh` |
+| Backends | `openai_images.py` (OpenAI direct, `OPENAI_API_KEY`) · `openrouter_images.py` (slug with `/`, `OPENROUTER_API_KEY`; records **billed** `cost_usd`; per-job cap `PORTRENDER_MAX_JOB_USD`, default $2; refuses while Tinker's spend guard is tripped). `render --draft` = FLUX 3.1 low, ~$0.0075/image. Video: `video --engine openrouter` (HeyGen avatar via OpenRouter + free Chatterbox voice) and `clip` (b-roll / image-to-video, default Veo 3.1 Lite); both print the estimate and spend nothing without `--confirm`. HeyGen-direct stays the default engine until the bake-off |
 | Hand-offs | `export --to tee-empire` (inbox + `.empirespec.json`), `--to clemtock` (assets library), `--to au2` (merch masters), `--to dir` |
 
 ## Granted exception to fleet rule 1 — recorded, not hidden
@@ -24,7 +26,9 @@ Agent workflow: [`.claude/skills/portrender/SKILL.md`](.claude/skills/portrender
 Fleet rule 1 says no LLM/image API calls in application code. portrender's whole
 job is calling `POST /v1/images/generations` and `/v1/images/edits`; jimmer asked
 for exactly that on 2026-09-21 ("no restrictions related to integration with our
-other products"). Scope of the exception: **the Images API only**. There is no LLM
+other products"). Scope of the exception: **the Images API only** — OpenRouter's
+`POST /api/v1/images` counts (an image endpoint, not chat completions), and since
+2026-12-08 so does `/api/v1/videos` (jimmer changed the video-credential rule). There is no LLM
 call, no prompt-chain library, no agent loop in this repo — prompts are
 deterministic templates, and the *thinking* happens in Claude Code via the skill.
 If that ever changes, it is a design decision to raise, not a patch.
@@ -35,6 +39,11 @@ If that ever changes, it is a design decision to raise, not a patch.
   `gpt-image-1`, `gpt-image-1-mini`, `chatgpt-image-latest`) and parameters (`quality` low→max,
   custom sizes ÷16, `background=transparent`, `input_fidelity`) — **read from the OpenAI API
   reference on 2026-09-21**. Not exercised live: no key in the build sandbox.
+- **OpenRouter request/response shapes and per-image prices were read from `openrouter.ai/openapi.json`
+  and `/api/v1/images/models/*/endpoints` on 2026-12-08. **Verified live 2026-12-08** with portrender's own
+  key (`OPENROUTER_API_KEY` in `.env`, $140/month limit set at OpenRouter): FLUX 3.1 draft billed $0.0075
+  (came back 1000×1000, not 1024); Veo 3.1 Lite 4 s 720p image-to-video billed $0.12, and a base64
+  `data:` first frame was accepted. Still unverified: `data:` audio for the HeyGen avatar models.
 - **Prices in `config.PRICE_TABLE` are placeholders.** The UI's spend counter is an estimate. Fix
   the table (or `PORTRENDER_PRICE_JSON`) after the first real invoice.
 - `/images/edits` is sent as multipart `image[]` — the shape gpt-image-1 accepted and tee-empire
@@ -57,8 +66,12 @@ If that ever changes, it is a design decision to raise, not a patch.
   The reason is concrete: this web UI is **LAN-only with no auth** (next line). A social
   token behind an unauthenticated UI is the incident. Delegation keeps the blast radius
   at "can queue work" rather than "can post as the brand".
-  The same pattern already governs video: `portrender video` shells out to clemtock
-  rather than importing a HeyGen key. Follow it for every outbound action.
+  **Video, amended 2026-12-08:** the `openrouter` engine (`openrouter_video.py`) calls
+  OpenRouter `/videos` directly — the guard is the key's dollar limit at OpenRouter + the
+  spend guard + `PORTRENDER_MAX_VIDEO_USD` (default $3) + an explicit `--confirm`/UI confirm.
+  HeyGen and cartoon still go through clemtock:
+  `portrender video` shells out to clemtock
+  rather than importing a HeyGen key. Follow it for every publishing action.
 - No auth, no multi-user, no Docker/k8s. `scripts/serve.sh` + a systemd *user* unit is the ceiling.
 - Secrets only via env / `/app/portrender/.env` (the OpenAI key lives here, shared with clemtock) / `/app/tee-empire/.env`; `.env` is gitignored and excluded from the local81 push; a key in history is an incident.
 - The fleet is **pop-os + quasimodo only**. There is no other render host; anything that names one is stale.

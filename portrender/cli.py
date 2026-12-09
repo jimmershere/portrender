@@ -13,7 +13,7 @@
     portrender approve JOB 1 3   |  reject JOB 2  |  star JOB 1  |  note JOB 1 "…"
     portrender export JOB 1 --to tee-empire [--text "EST. 2024" --placement back]
     portrender costs
-    portrender serve [--host 0.0.0.0] [--port 3070]
+    portrender serve [--iface enp2s0 | --host 127.0.0.1] [--port 3070]
 """
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from . import (__version__, brands as brands_mod, characters, config,
-               export as export_mod, jobs, openai_images, prompts, video as video_mod)
+               export as export_mod, jobs, openai_images, openrouter_images, prompts, video as video_mod)
 
 
 def _kv(pairs: List[str]) -> Dict[str, str]:
@@ -87,10 +87,18 @@ def cmd_doctor(a: argparse.Namespace) -> int:
     if a.probe:
         key = config.api_key()
         info["probe"] = openai_images.probe(key) if key else {"ok": False, "error": "no key"}
+        okey = config.openrouter_key()
+        info["probe_openrouter"] = openrouter_images.probe(okey) if okey else {"ok": False, "error": "no key"}
+    info["spend_guard_refusal"] = config.spend_guard_refusal()
     _emit(info, True)
     problems = []
-    if not info["api_key_present"]:
-        problems.append("OPENAI_API_KEY missing — export it or put it in .env (never commit it)")
+    if not info["api_key_present"] and not info["openrouter_key_present"]:
+        problems.append("no image key: set OPENROUTER_API_KEY (or OPENAI_API_KEY) in .env (never commit it)")
+    if openrouter_images.is_openrouter_model(config.DEFAULT_MODEL) and not info["openrouter_key_present"]:
+        problems.append(f"default model {config.DEFAULT_MODEL} needs OPENROUTER_API_KEY")
+    elif not openrouter_images.is_openrouter_model(config.DEFAULT_MODEL) and not info["api_key_present"]:
+        problems.append(f"default model {config.DEFAULT_MODEL} needs OPENAI_API_KEY "
+                        f"(or set PORTRENDER_MODEL to an OpenRouter slug)")
     if a.probe and not info.get("probe", {}).get("ok"):
         problems.append("API probe failed — see 'probe' above")
     for p in problems:
@@ -127,16 +135,68 @@ def cmd_characters(a: argparse.Namespace) -> int:
     return 0
 
 
+def _confirm_gate(draft: Dict[str, Any], a: argparse.Namespace, what: str) -> Optional[float]:
+    """Price an OpenRouter video job. Returns the confirmed USD, or None to stop (no spend)."""
+    est = video_mod.quote(draft)
+    line = (f"{what}: {est['model']} ~{est['seconds']:.0f}s {est.get('resolution') or ''} "
+            f"≈ ${est['usd']:.2f} ({est['priced_from']}); per-clip cap ${est['cap_usd']:.2f}")
+    print(line, file=sys.stderr)
+    if est["usd"] > est["cap_usd"]:
+        print("refused: over the cap (PORTRENDER_MAX_VIDEO_USD)", file=sys.stderr)
+        return None
+    if not (a.confirm or a.dry_run):
+        print("nothing spent. Add --confirm to render.", file=sys.stderr)
+        return None
+    return est["usd"]
+
+
 def cmd_video(a: argparse.Namespace) -> int:
     """Queue (and by default run) a talking-character video job."""
+    engine = (a.engine or video_mod.DEFAULT_ENGINE).lower()
+    confirm_usd = None
     try:
-        man = video_mod.create(character=a.character, text=a.text or "", engine=a.engine,
-                               label=a.label or "", aspect=a.aspect, audio=a.audio or "")
+        if engine == "openrouter":
+            draft = {"model": a.model or video_mod.orv.DEFAULT_TALKING_MODEL, "prompt": a.text or "",
+                     "audio": str(Path(a.audio).resolve()) if a.audio else "",
+                     "resolution": a.resolution}
+            confirm_usd = _confirm_gate(draft, a, "talking video")
+            if confirm_usd is None:
+                return 0 if not a.confirm else 2
+        man = video_mod.create(character=a.character, text=a.text or "", engine=engine,
+                               label=a.label or "", aspect=a.aspect, audio=a.audio or "",
+                               model=a.model or "", resolution=a.resolution or "",
+                               confirm_usd=confirm_usd, framing=a.framing)
     except (ValueError, RuntimeError) as e:
         print(f"portrender video: {e}", file=sys.stderr)
         return 2
     print(f"queued {man['id']}  character={man['character']} engine={man['engine']}",
           file=sys.stderr)
+    if a.queue_only:
+        _emit(jobs.summarize(man), a.json)
+        return 0
+    man = video_mod.run(man["id"], dry_run=a.dry_run)
+    _emit(jobs.summarize(man), a.json)
+    return 0 if man.get("status") == "done" else 1
+
+
+def cmd_clip(a: argparse.Namespace) -> int:
+    """OpenRouter clip: text-to-video, or image-to-video from a still (JOB:N or a file)."""
+    try:
+        first = _resolve_sources([a.from_])[0] if a.from_ else ""
+        last = _resolve_sources([a.last])[0] if a.last else ""
+        draft = {"model": a.model or video_mod.orv.DEFAULT_CLIP_MODEL, "prompt": a.prompt or "",
+                 "seconds": a.seconds, "resolution": a.resolution, "generate_audio": a.audio}
+        confirm_usd = _confirm_gate(draft, a, "clip")
+        if confirm_usd is None:
+            return 0 if not a.confirm else 2
+        man = video_mod.create_clip(prompt=a.prompt or "", model=a.model or "", seconds=a.seconds,
+                                    resolution=a.resolution, aspect=a.aspect, first_frame=first,
+                                    last_frame=last, audio=a.audio, label=a.label or "",
+                                    brand=a.brand, confirm_usd=confirm_usd)
+    except (ValueError, RuntimeError, KeyError) as e:
+        print(f"portrender clip: {e}", file=sys.stderr)
+        return 2
+    print(f"queued {man['id']}  model={man['model']}", file=sys.stderr)
     if a.queue_only:
         _emit(jobs.summarize(man), a.json)
         return 0
@@ -211,6 +271,9 @@ def _compose(a: argparse.Namespace) -> Tuple[str, Optional[prompts.Template], Op
 
 def _params(a: argparse.Namespace, tpl: Optional[prompts.Template]) -> Dict[str, Any]:
     d = tpl.defaults if tpl else {}
+    if getattr(a, "draft", False):
+        # Cheap exploration pass: the draft model at draft quality, one image unless -n says more.
+        d = dict(d, model=config.DRAFT_MODEL, quality=config.DRAFT_QUALITY, n=1)
     return {
         "model": a.model or d.get("model") or config.DEFAULT_MODEL,
         "n": int(a.n or d.get("n") or config.DEFAULT_N),
@@ -281,7 +344,8 @@ def cmd_edit(a: argparse.Namespace) -> int:
     p = _params(a, tpl)
     if not a.size and not (tpl and tpl.defaults.get("size")):
         p["size"] = "auto"
-    p["model"] = a.model or (tpl.defaults.get("model") if tpl else None) or config.DEFAULT_EDIT_MODEL
+    p["model"] = a.model or (config.DRAFT_MODEL if getattr(a, "draft", False) else None) \
+        or (tpl.defaults.get("model") if tpl else None) or config.DEFAULT_EDIT_MODEL
     label = a.label or (f"edit-{jobs.read(j)['label']}" if parent else f"edit-{Path(a.source).stem}")
     man = jobs.create(kind="edit", prompt=text, label=label, brand=brand.slug if brand else None,
                       template=tpl.name if tpl else None, vars=user_vars, parent=parent, sources=sources,
@@ -398,7 +462,16 @@ def cmd_delete(a: argparse.Namespace) -> int:
 
 def cmd_serve(a: argparse.Namespace) -> int:
     from .server import serve
-    return serve(host=a.host, port=a.port, dry_run=a.dry_run)
+    host = a.host
+    if a.iface:
+        try:
+            host = config.iface_ipv4(a.iface)
+        except OSError as exc:
+            # Fail closed. Do not fall back to --host, and never to 0.0.0.0.
+            print(f"portrender: interface {a.iface!r} has no IPv4 ({exc}) -- refusing to start",
+                  file=sys.stderr)
+            return 2
+    return serve(host=host, port=a.port, dry_run=a.dry_run)
 
 
 # ------------------------------------------------------------------ parser --
@@ -407,7 +480,10 @@ def _add_render_params(p: argparse.ArgumentParser) -> None:
     p.add_argument("-n", type=int, help=f"images per call (default {config.DEFAULT_N})")
     p.add_argument("--size", help="1024x1024 | 1536x1024 | 1024x1536 | auto | WxH (÷16)")
     p.add_argument("--quality", choices=config.QUALITIES)
-    p.add_argument("--model", help=f"default {config.DEFAULT_MODEL}; known: {', '.join(config.KNOWN_MODELS)}")
+    p.add_argument("--model", help=f"default {config.DEFAULT_MODEL}; an author/model slug routes via OpenRouter; "
+                                   f"known: {', '.join(config._known_models())}")
+    p.add_argument("--draft", action="store_true",
+                   help=f"cheap exploration: {config.DRAFT_MODEL} at {config.DRAFT_QUALITY} quality, n=1 (~$0.0075/image)")
     p.add_argument("--bg", choices=config.BACKGROUNDS, help="transparent needs png/webp")
     p.add_argument("--format", choices=["png", "jpeg", "webp"])
     p.add_argument("--label", help="short human label (defaults to headline/template)")
@@ -436,18 +512,41 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sp.add_parser("doctor", help="config, key presence, sibling ventures"); p.add_argument("--probe", action="store_true", help="auth-only API call"); p.set_defaults(fn=cmd_doctor)
 
-    p = sp.add_parser("video", help="render a talking-character video (delegates to clemtock)")
+    p = sp.add_parser("video", help="render a talking-character video (openrouter here; heygen/cartoon via clemtock)")
     p.add_argument("-c", "--character", required=True, help="character slug, e.g. jimmer")
     p.add_argument("-t", "--text", default="", help="what they say")
     p.add_argument("--audio", default="",
                    help="lip-sync to this WAV/MP3 instead of TTS (recording or voice clone)")
-    p.add_argument("--engine", default="", choices=["", "heygen", "cartoon"],
-                   help="heygen = paid, professional; cartoon = free, local")
+    p.add_argument("--engine", default="", choices=["", "heygen", "cartoon", "openrouter"],
+                   help="heygen = paid (default for now); cartoon = free, local; "
+                        "openrouter = HeyGen avatar model via OpenRouter + free Chatterbox voice")
+    p.add_argument("--model", default="", help=f"[openrouter] default {video_mod.orv.DEFAULT_TALKING_MODEL}")
+    p.add_argument("--resolution", default="", help="[openrouter] e.g. 720p, 1080p")
+    p.add_argument("--framing", default="", choices=["", "portrait", "full"],
+                   help="[openrouter] portrait = head-and-shoulders crop (default, same as HeyGen); full = whole art")
+    p.add_argument("--confirm", action="store_true",
+                   help="[openrouter] spend: without it the estimate is printed and nothing runs")
     p.add_argument("--aspect", default="9:16")
     p.add_argument("--label", default="")
     p.add_argument("--queue-only", action="store_true", help="create the job, do not render")
     p.add_argument("--dry-run", action="store_true", help="no clemtock call, no spend")
     p.add_argument("--json", action="store_true"); p.set_defaults(fn=cmd_video)
+
+    p = sp.add_parser("clip", help="OpenRouter video clip: b-roll or image-to-video (needs --confirm)")
+    p.add_argument("-p", "--prompt", default="", help="what happens in the clip")
+    p.add_argument("--from", dest="from_", default="", help="first frame: JOB:N, JOB/02.png or a file")
+    p.add_argument("--last", default="", help="last frame (models that support it)")
+    p.add_argument("--model", default="", help=f"default {video_mod.orv.DEFAULT_CLIP_MODEL}; any /videos/models slug")
+    p.add_argument("--seconds", type=int, default=5)
+    p.add_argument("--resolution", default="720p")
+    p.add_argument("--aspect", default="9:16")
+    p.add_argument("--audio", action="store_true", help="ask the model for a soundtrack (costs more on some)")
+    p.add_argument("--brand", default=None)
+    p.add_argument("--label", default="")
+    p.add_argument("--confirm", action="store_true", help="spend: without it the estimate is printed")
+    p.add_argument("--queue-only", action="store_true")
+    p.add_argument("--dry-run", action="store_true", help="no API call, no spend")
+    p.add_argument("--json", action="store_true"); p.set_defaults(fn=cmd_clip)
 
     p = sp.add_parser("characters", help="list reusable characters (jimmer, …) and what can render them")
     p.add_argument("sub", nargs="?", choices=["show"]); p.add_argument("name", nargs="?")
@@ -504,7 +603,11 @@ def build_parser() -> argparse.ArgumentParser:
     p = sp.add_parser("delete", help="delete job folders"); p.add_argument("jobs", nargs="+"); p.add_argument("--yes", action="store_true"); p.set_defaults(fn=cmd_delete)
 
     p = sp.add_parser("serve", help="web UI + JSON API")
-    p.add_argument("--host", default=config.DEFAULT_HOST); p.add_argument("--port", type=int, default=config.DEFAULT_PORT)
+    p.add_argument("--host", default=config.DEFAULT_HOST)
+    p.add_argument("--iface", default=None,
+                   help="bind to this interface's current IPv4 instead of --host; "
+                        "the supported way to expose the UI without hardcoding a LAN IP")
+    p.add_argument("--port", type=int, default=config.DEFAULT_PORT)
     p.add_argument("--dry-run", action="store_true", help="server renders placeholders instead of calling the API")
     p.set_defaults(fn=cmd_serve)
     return ap

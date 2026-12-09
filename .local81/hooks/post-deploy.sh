@@ -10,7 +10,7 @@ cd /app/portrender
 if systemctl --user is-enabled portrender.service >/dev/null 2>&1; then
   systemctl --user restart portrender.service && echo "restarted portrender.service"
 else
-  echo "no user service installed — run scripts/install-user-service.sh on this host (or scripts/serve.sh start --host 0.0.0.0)"
+  echo "no user service installed — run scripts/install-user-service.sh --iface <nic> on this host"
 fi
 sleep 1
 curl -fsS "http://127.0.0.1:${PORTRENDER_PORT:-3070}/healthz" || echo "healthz not reachable"
