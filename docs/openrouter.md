@@ -151,7 +151,7 @@ is spent. `PORTRENDER_VIDEO_ENGINE` stays `heygen` until the bake-off.
 | Phase | What ships | Spend | Agents |
 |---|---|---|---|
 | **0 — done** | portrender OpenRouter backend, cap, guard check, `--draft` | per job ≤ $2 | — |
-| **1 — see it** | `tinker-control` gains read-only `portrender_jobs` / `portrender_costs` tools. The Tinker page gets an **Images** tab showing the gallery through a core proxy (the page's CSP is self-only) | $0 | none |
+| **1 — see it** ✅ 2026-12-09 ([tinker#10](https://github.com/jimmershere/tinker/pull/10), reads pop-os from disk) | `tinker-control` gains read-only `portrender_jobs` / `portrender_costs` tools. The Tinker page gets an **Images** tab showing the gallery through a core proxy (the page's CSP is self-only) | $0 | none |
 | **2 — ask for it** | `request_render(brand, template, vars, tier, n)` → `queue_for_hermes` → Discord ✅ → Hermes runs `portrender render`. Draft tier by default | ≤ cap/job; daily image budget | Hermes = runner |
 | **3 — review in Tinker** | approve / reject / star / edit-from-image in the tab, through portrender's JSON API. Prompt composition moves from the Claude Code skill to a hub agent, which fleet rule 1 says is where agent capability belongs | as phase 2 | **Art Director** (brand TOML → prompt) |
 | **4 — motion** | **Engine built in portrender (2026-12-08).** Still to do: Tinker controls for it. Approved stills → image-to-video (`first_frame`) → Chatterbox voice → mux. Video jobs already exist as a portrender job kind, so they appear in the same tab | per clip ≤ cap, `confirm=True` | **Motion** (clemtock) |
