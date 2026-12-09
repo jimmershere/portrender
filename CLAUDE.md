@@ -17,7 +17,7 @@ Agent workflow: [`.claude/skills/portrender/SKILL.md`](.claude/skills/portrender
 | Prompts | `prompts/templates/*.toml` — 17 reusable templates; brand facts in `brands/*.toml` |
 | Brands | `maddhatch`, `au2`, `icenstone`, `earl_biggers` |
 | State | `data/renders/<job>/render.json` + PNGs. No database. `data/` is gitignored. |
-| Tests | `python3 -m unittest discover -s tests -t .` (**57**, no network) · `scripts/smoke.sh` |
+| Tests | `python3 -m unittest discover -s tests -t .` (**58**, no network) · `scripts/smoke.sh` |
 | Backends | `openai_images.py` (OpenAI direct, `OPENAI_API_KEY`) · `openrouter_images.py` (slug with `/`, `OPENROUTER_API_KEY`; records **billed** `cost_usd`; per-job cap `PORTRENDER_MAX_JOB_USD`, default $2; refuses while Tinker's spend guard is tripped). `render --draft` = FLUX 3.1 low, ~$0.0075/image. Video: `video --engine openrouter` (HeyGen avatar via OpenRouter + free Chatterbox voice) and `clip` (b-roll / image-to-video, default Veo 3.1 Lite); both print the estimate and spend nothing without `--confirm`. HeyGen direct is the default engine for Jimmer and Trish (decided 2026-12-09 after the bake-off) |
 | Hand-offs | `export --to tee-empire` (inbox + `.empirespec.json`), `--to clemtock` (assets library), `--to au2` (merch masters), `--to dir` |
 
