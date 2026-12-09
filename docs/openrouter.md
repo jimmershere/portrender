@@ -153,7 +153,7 @@ is spent. `PORTRENDER_VIDEO_ENGINE` stays `heygen` until the bake-off.
 | **0 — done** | portrender OpenRouter backend, cap, guard check, `--draft` | per job ≤ $2 | — |
 | **1 — see it** ✅ 2026-12-09 ([tinker#10](https://github.com/jimmershere/tinker/pull/10), reads pop-os from disk) | `tinker-control` gains read-only `portrender_jobs` / `portrender_costs` tools. The Tinker page gets an **Images** tab showing the gallery through a core proxy (the page's CSP is self-only) | $0 | none |
 | **2 — ask for it** ✅ 2026-12-09 (tinker#11; drafts on policy under **$20/day**, finals need ✅, a fixed runner instead of Hermes) | `request_render(brand, template, vars, tier, n)` → `queue_for_hermes` → Discord ✅ → Hermes runs `portrender render`. Draft tier by default | ≤ cap/job; daily image budget | Hermes = runner |
-| **3 — review in Tinker** | approve / reject / star / edit-from-image in the tab, through portrender's JSON API. Prompt composition moves from the Claude Code skill to a hub agent, which fleet rule 1 says is where agent capability belongs | as phase 2 | **Art Director** (brand TOML → prompt) |
+| **3 — review in Tinker** ✅ review half 2026-12-09 (tinker review PR; approve/reject/star run portrender's own `review` CLI, page-only; edit-from-image goes through the same gate and budget as phase 2). **Art Director not built yet** | approve / reject / star / edit-from-image in the tab, through portrender's JSON API. Prompt composition moves from the Claude Code skill to a hub agent, which fleet rule 1 says is where agent capability belongs | as phase 2 | **Art Director** (brand TOML → prompt) |
 | **4 — motion** | **Engine built in portrender (2026-12-08).** Still to do: Tinker controls for it. Approved stills → image-to-video (`first_frame`) → Chatterbox voice → mux. Video jobs already exist as a portrender job kind, so they appear in the same tab | per clip ≤ cap, `confirm=True` | **Motion** (clemtock) |
 | **5 — pipeline** | Hermes-led swarm on the hub's existing roles (coordinator / supervisor / runner). Pipeline: Art Director drafts 4 at $0.0075 → **Critic** (cheap vision model) scores against the brand rubric → the best one goes to final tier → human approves → **Hand-off** exports to tee-empire / clemtock | metered per stage | 4–5 roles, human at spend gates and at publish |
 
@@ -166,7 +166,7 @@ about $1–2 in total, and pick the house default by **cost per accepted image**
    under its guard?
 2. PR-1: point `PORTRENDER_MODEL` at `openai/gpt-image-2.5-flare` now (same model,
    funded route), or wait for the bake-off?
-3. Phase 2: may draft-tier renders run without a per-job ✅, under a daily image budget?
+3. ~~Phase 2 draft budget~~ — answered 2026-12-09: yes, $20/day.
 4. ~~Where video lives~~ — answered 2026-12-08: in portrender, switchable; HeyGen to be phased out.
 5. PR-2: Tinker runs on pop-os. Should the Images tab read pop-os's portrender, or
    quasimodo's?
