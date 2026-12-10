@@ -224,3 +224,9 @@ runs and two free 400s. HeyGen $0.84 (wallet $57.72 → $56.88).
 - It did clearly worse on Trish, the busiest image (glasses, hair, hen).
 
 The deciding factor is how the clips look and sound to jimmer.
+
+**Decided 2026-12-10 (jimmer): HeyGen first, OpenRouter as the fallback.** When a HeyGen
+job fails, portrender prices a retry on `PORTRENDER_FALLBACK_MODEL` (default Avatar 6
+Turbo) and records it on the job. Nothing runs until someone clicks the retry button
+(UI, or Tinker) or runs `portrender retry JOB --confirm`. A HeyGen outage must not spend
+OpenRouter money without a human seeing the price. Each failed job can be retried once.

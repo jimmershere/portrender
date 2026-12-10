@@ -127,6 +127,8 @@ def summarize(man: Dict[str, Any]) -> Dict[str, Any]:
         "model": man.get("model"), "size": man.get("size"), "quality": man.get("quality"),
         "cost_estimate": man.get("cost_estimate"), "parent": man.get("parent"),
         "error": man.get("error"), "images": imgs, "prompt": man.get("prompt"),
+        "engine": man.get("engine"), "fallback": man.get("fallback"),
+        "retried_as": man.get("retried_as"), "retry_of": man.get("retry_of"),
     }
 
 
