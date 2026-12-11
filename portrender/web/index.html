@@ -675,10 +675,13 @@ function jobCard(j) {
         <button data-jact="copyprompt" data-job="${esc(j.id)}">copy prompt</button>
         <button data-jact="log" data-job="${esc(j.id)}">show log</button>
         ${st === 'error' ? `<button data-jact="rerun" data-job="${esc(j.id)}">rerun</button>` : ''}
+        ${j.fallback ? `<button data-jact="fallback" data-job="${esc(j.id)}">retry on OpenRouter…</button>` : ''}
         <button data-jact="delete" data-job="${esc(j.id)}" style="color:var(--red)">delete job</button>
       </span></span>
     </div>
     ${j.error ? `<div class="errtxt">${esc(j.error)}</div>` : ''}
+    ${j.fallback ? `<div class="errtxt"><button class="sm" data-jact="fallback" data-job="${esc(j.id)}">Retry on ${esc(j.fallback.model.split('/').pop())} · ~$${j.fallback.usd.toFixed(2)}</button></div>` : ''}
+    ${j.retried_as ? `<div class="meta">retried on OpenRouter as ${esc(j.retried_as)}</div>` : ''}
     <div class="grid">${imgs || (run ? `<div class="wait"><span class="spin"></span> rendering ${j.n || ''}…</div>` : '<div class="wait">no images</div>')}</div>
   </div>`;
 }
@@ -721,6 +724,12 @@ async function jobAction(act, id) {
       await api('/api/delete', { jobs: [id] }); S.jobs = S.jobs.filter(x => x.id !== id);
       if (S.lb && S.lb.job === id) closeLightbox();
       renderJobs(); toast('deleted ' + id); loadState(true);
+    } else if (act === 'fallback') {
+      const q = await api('/api/video/retry', { job: id });
+      const e = q.estimate;
+      if (!confirm(`HeyGen failed for "${j.label}".\n\nRetry on ${e.model}\n~${Math.round(e.seconds || 0)} s: about $${e.usd.toFixed(2)} (cap $${e.cap_usd.toFixed(2)})\n\nRender and spend this?`)) return;
+      const r = await api('/api/video/retry', { job: id, confirm: true, confirm_usd: e.usd });
+      toast(`queued ${r.job.id} on OpenRouter`); await loadJobs(); schedulePoll(true);
     } else if (act === 'rerun') {
       const r = await api('/api/rerun', { job: id }); replaceJob(r.job); S.autoOpen.add(id); S.prevRunning.add(id); toast('rerun queued'); schedulePoll(true);
     } else if (act === 'notes') {

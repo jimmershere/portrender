@@ -175,6 +175,26 @@ def api_video(b: Dict[str, Any]) -> Dict[str, Any]:
     return {"job": jobs.summarize(man)}
 
 
+def api_video_retry(b: Dict[str, Any]) -> Dict[str, Any]:
+    """One-click retry of a failed HeyGen job on OpenRouter. Two-step like api_video:
+    without ``confirm`` the reply is the price and nothing is queued."""
+    jid = str(b.get("job") or "")
+    try:
+        offer = video_mod.fallback_offer(jobs.read(jid))
+    except Exception as e:  # noqa: BLE001
+        raise ApiError(f"could not price the retry: {e}")
+    if not offer:
+        raise ApiError(f"{jid}: no OpenRouter retry on offer")
+    if not b.get("confirm"):
+        return {"needs_confirm": True, "estimate": offer}
+    try:
+        man = video_mod.retry_on_fallback(jid, confirm_usd=float(b.get("confirm_usd") or offer["usd"]))
+    except ValueError as e:
+        raise ApiError(str(e))
+    spawn(man["id"])
+    return {"job": jobs.summarize(man)}
+
+
 def _resolve_source(ref: str) -> str:
     ref = str(ref)
     if ref.startswith("ref:"):
@@ -287,7 +307,7 @@ def api_jobs(q: Dict[str, str]) -> List[Dict[str, Any]]:
 ROUTES_POST = {
     "/api/prompt": api_prompt, "/api/render": api_render, "/api/edit": api_edit,
     "/api/review": api_review, "/api/export": api_export, "/api/templates": api_templates_save,
-    "/api/upload": api_upload, "/api/video": api_video,
+    "/api/upload": api_upload, "/api/video": api_video, "/api/video/retry": api_video_retry,
     "/api/notes": lambda b: {"job": jobs.summarize(jobs.set_notes(b["job"], b.get("notes") or "", b.get("tags")))},
     "/api/delete": lambda b: {"deleted": [jobs.delete(j) or j for j in (b.get("jobs") or [])]},
     "/api/rerun": lambda b: (spawn(b["job"]), {"job": jobs.summarize(jobs.read(b["job"]))})[1],
