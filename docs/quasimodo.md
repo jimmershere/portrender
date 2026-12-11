@@ -9,7 +9,7 @@ runs no sshd, so everything is pushed *to* quasimodo, never pulled from pop-os.
 > once (quasimodo .20 -> .28, pop-os .9 -> .247, observed 2026-09-26), and the symptom is
 > a dead tunnel rather than a dead service. Prefer `ssh quasimodo` — the alias is pinned
 > in `~/.ssh/config`, so a new lease is one edit there. To find the host again by MAC:
-> `/app/poplab/local81/fleet-find.sh`. Verified .28 on 2026-09-27.
+> `/app/poplab/shiftmule/fleet-find.sh`. Verified .28 on 2026-09-27.
 
 > Unverified at authoring time (built in a sandbox without SSH to the fleet): quasimodo's
 > Python version, whether `systemctl --user` + linger are available, and whether outbound
@@ -27,11 +27,11 @@ Step by step, if you prefer:
 
 ```bash
 cd /app/portrender
-local81 plan --scope portrender
-local81 deploy --latest --scope portrender        # rsync -az --delete, excludes data/ .env .git
+shiftmule plan --scope portrender
+shiftmule deploy --latest --scope portrender        # rsync -az --delete, excludes data/ .env .git
 ```
 
-or, without local81:
+or, without shiftmule:
 
 ```bash
 rsync -az --delete --exclude .git --exclude data --exclude .env --exclude __pycache__ \
@@ -51,7 +51,7 @@ python3 -m portrender doctor           # shows env files, sibling ventures, key 
 
 Key: portrender reads `OPENAI_API_KEY` from env, then `/app/portrender/.env`, then
 `/app/tee-empire/.env`. The key lives in `/app/portrender/.env` on pop-os (chmod 600); it is
-**excluded from the local81 push**, so copy it to quasimodo once by hand:
+**excluded from the shiftmule push**, so copy it to quasimodo once by hand:
 
 ```bash
 scp /app/portrender/.env quasimodo:/app/portrender/.env && ssh quasimodo chmod 600 /app/portrender/.env
@@ -86,8 +86,8 @@ quasimodo for ports 3070 (portrender) and 3053 (clemtock).
 
 ## 4. Update loop
 
-pop-os edits → `git commit` → `local81 deploy --scope portrender` → the post-deploy hook
-(`.local81/hooks/post-deploy.sh`) restarts the user service and curls `/healthz`. If the
+pop-os edits → `git commit` → `shiftmule deploy --scope portrender` → the post-deploy hook
+(`.shiftmule/hooks/post-deploy.sh`) restarts the user service and curls `/healthz`. If the
 nested-ssh restart misbehaves (it did for clemtock), `ssh quasimodo systemctl --user restart portrender`.
 
 ## 5. clemtock next door

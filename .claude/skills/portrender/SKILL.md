@@ -60,7 +60,7 @@ $20/day budget. Prompt writing by an LLM lives there, in the hub — never in po
 
 - portrender is the **one granted exception** to "no image/LLM API calls in app code": it calls the OpenAI
   Images API and nothing else. No LLM prompt-writing inside the app — *you* write prompts, from templates.
-- No auth, localhost/LAN only, no deploy scaffolding beyond `scripts/` + the local81 scope.
+- No auth, localhost/LAN only, no deploy scaffolding beyond `scripts/` + the shiftmule scope.
 - Every claim about a brand needs a source; uncertainty is stated in the TOML comments.
 - Secrets: `OPENAI_API_KEY` from env / `.env` / `/app/tee-empire/.env`. Never print it, never commit it.
 
@@ -72,4 +72,4 @@ $20/day budget. Prompt writing by an LLM lives there, in the hub — never in po
 | API + UI | `portrender/server.py`, `portrender/web/index.html` (`portrender serve`) |
 | Prompt engine | `portrender/prompts.py` (+ `craft.py` avoid vocab, style anchors) |
 | Renders | `data/renders/<job>/render.json` + PNGs — the only state |
-| Fleet | `.local81/config.ini` scope → `quasimodo:/app/portrender`; `docs/quasimodo.md` |
+| Fleet | `.shiftmule/config.ini` scope → `quasimodo:/app/portrender`; `docs/quasimodo.md` |
