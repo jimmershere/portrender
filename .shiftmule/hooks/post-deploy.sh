@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs after `local81 deploy --scope portrender`: restart the UI on quasimodo and smoke it.
+# Runs after `shiftmule deploy --scope portrender`: restart the UI on quasimodo and smoke it.
 # (Nested-ssh restarts were flaky for clemtock; prefer the systemd user service — this
 # hook just restarts it if present and prints the health check.)
 set -euo pipefail

@@ -1,11 +1,11 @@
-# Local81 playbook — deploy portrender (and clemtock) from pop-os to quasimodo.
+# ShiftMule playbook — deploy portrender (and clemtock) from pop-os to quasimodo.
 #
 # Run it with the poplab runner; DRY RUN IS THE DEFAULT, so read the argv it
 # prints before you add --apply:
 #
-#   /app/poplab/bin/local81 lint local81/portrender-deploy.yml
-#   /app/poplab/bin/local81 run  local81/portrender-deploy.yml            # dry run
-#   /app/poplab/bin/local81 run  local81/portrender-deploy.yml --apply
+#   /app/poplab/bin/shiftmule lint shiftmule/portrender-deploy.yml
+#   shiftmule run  shiftmule/portrender-deploy.yml            # dry run
+#   shiftmule run  shiftmule/portrender-deploy.yml --apply
 #
 # ############################  DIRECTION OF TRUTH  ###########################
 # pop-os holds the portrender git repo; quasimodo had no /app/portrender at all
@@ -16,7 +16,7 @@
 # clemtock exists on BOTH hosts on the same three commits, with pop-os carrying
 # the newer uncommitted work. A --delete dry run on 2026-09-23 reported zero
 # deletions, so the mirror is safe today — but that is a point-in-time fact, not
-# a guarantee. The `drift` guard below re-checks it on every run, and local81's
+# a guarantee. The `drift` guard below re-checks it on every run, and shiftmule's
 # dry-run default means you see the result before anything is written.
 #
 # Secrets are NOT synced. /app/portrender/.env carries the OpenAI key that
@@ -33,7 +33,7 @@ hosts:
   - name: quasimodo
     # The SSH ALIAS, not a literal IP. Both hosts are DHCP and both have already
     # moved once (CLAUDE.md); ~/.ssh/config pins the current lease in one place and
-    # local81 passes no -F, so the alias resolves. Override with QUASI_HOST if needed.
+    # shiftmule passes no -F, so the alias resolves. Override with QUASI_HOST if needed.
     address: "{{ QUASI_HOST | default('quasimodo') }}"
     user: "{{ QUASI_USER | default('jimbro') }}"
 vars:
@@ -66,7 +66,7 @@ tasks:
     sync:
       src: "/app/portrender/"
       dest: "{{ portrender_dir }}"
-      exclude: [".git", ".env", "data", ".local81", "__pycache__", ".venv", "*.bundle"]
+      exclude: [".git", ".env", "data", ".shiftmule", ".local81", "__pycache__", ".venv", "*.bundle"]
       delete: true
 
   - name: mirror clemtock code (never out/, uploads/, .vault/, node_modules/, .env)
