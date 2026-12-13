@@ -155,6 +155,17 @@ class Jobs(unittest.TestCase):
         self.assertTrue((jobs.job_dir(man["id"]) / "prompt.txt").is_file())
         self.assertIsNotNone(man["cost_estimate"])
 
+    def test_edit_keeps_tags(self):
+        """2026-12-09: `edit --tags` was dropped, so Tinker's draft budget, which counts
+        jobs tagged tinker-draft, could not see draft edits."""
+        from portrender import cli
+        src = self._job(1)
+        with mock.patch("sys.stdout", io.StringIO()):
+            cli.main(["edit", f"{src['id']}:1", "--prompt=make it wink", "-n", "1",
+                      "--tags", "tinker,tinker-draft", "--dry-run", "--json"])
+        edits = [m for m in jobs.list_jobs() if m.get("kind") == "edit"]
+        self.assertEqual(edits[0]["tags"], ["tinker", "tinker-draft"])
+
     def test_review_verbs_and_statuses(self):
         man = self._job()
         jobs.review(man["id"], 1, "approve", note="nice")

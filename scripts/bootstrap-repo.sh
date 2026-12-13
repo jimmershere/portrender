@@ -33,7 +33,7 @@ else
   git reset -q --mixed FETCH_HEAD          # point HEAD at the bundle's tip, keep the working files
 fi
 git checkout -q -- .claude                  # restore the Claude Code skill (bridge could not write it)
-[ -x scripts/serve.sh ] || chmod +x scripts/*.sh .local81/hooks/*.sh 2>/dev/null || true
+[ -x scripts/serve.sh ] || chmod +x scripts/*.sh .shiftmule/hooks/*.sh 2>/dev/null || true
 
 echo "==> HEAD: $(git log -1 --oneline)"
 if [ -z "$(git status --porcelain)" ]; then

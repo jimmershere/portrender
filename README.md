@@ -101,7 +101,7 @@ brands/<slug>/         brand ART — mascot sheets, refs, mouth sprite sets.
 data/                  renders, job logs, uploaded refs (gitignored)
 scripts/               serve.sh · load-env.sh · install-user-service.sh · deploy-quasimodo.sh · smoke.sh
 systemd/               user-unit template
-.local81/              local81 scope: pop-os → quasimodo:/app/portrender (+ post-deploy hook)
+.shiftmule/              shiftmule scope: pop-os → quasimodo:/app/portrender (+ post-deploy hook)
 .claude/skills/        the Claude Code skill that drives this tool
 docs/                  SETUP-STATUS.md (what works / what's blocked) · DESIGN.md · api.md
                        quasimodo.md · local-ai-options.md
@@ -114,14 +114,14 @@ Code of record is this git repo (pop-os), published at
 <https://github.com/jimmershere/portrender>. To copy it to quasimodo:
 
 ```bash
-/app/poplab/bin/local81 run local81/portrender-deploy.yml            # dry run — read this
-/app/poplab/bin/local81 run local81/portrender-deploy.yml --apply    # do it
+shiftmule run shiftmule/portrender-deploy.yml            # dry run — read this
+shiftmule run shiftmule/portrender-deploy.yml --apply    # do it
 ```
 
-`.env` and `data/` are never synced. **`local81` has no `plan`/`deploy`/`--scope`
-subcommands** — it is a playbook runner (`run`/`lint`/`hosts`); the `.local81/config.ini`
-"scope" format here belongs to a tool that exists on neither host. `scripts/deploy-quasimodo.sh`
-still contains that dead branch and works only because it falls through to plain rsync.
+`.env` and `data/` are never synced. Use the playbook above. ShiftMule also has
+`plan`/`deploy --scope` and `.shiftmule/config.ini` defines a scope for it, but that path
+has never been run from this box, so `scripts/deploy-quasimodo.sh` deliberately uses plain
+rsync instead.
 
 **quasimodo is canonical for `data/renders` (PR-2)** — it has more disk and Pillow. To make
 pop-os see the same renders, run `scripts/setup-nfs-renders.sh` (it edits `/etc/exports` and

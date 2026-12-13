@@ -323,8 +323,63 @@ def run(jid: str, *, dry_run: bool = False) -> Dict[str, Any]:
         man["status"] = "error"
         man["error"] = str(exc)[:500]
         jobs.log(jid, f"ERROR: {man['error']}")
+        if engine == "heygen" and not dry_run:
+            try:
+                man["fallback"] = fallback_offer(man)
+                if man["fallback"]:
+                    jobs.log(jid, f"OpenRouter retry on offer: {man['fallback']['model']} "
+                                  f"~${man['fallback']['usd']:.2f} (one click, not automatic)")
+            except Exception as e2:  # noqa: BLE001 -- pricing is best effort
+                jobs.log(jid, f"no OpenRouter retry offered: {e2}")
     jobs.write(man)
     return man
+
+
+# ------------------------------------------------------------ fallback --
+# jimmer, 2026-12-10: HeyGen direct is the top-quality engine; OpenRouter (Avatar 6
+# Turbo) is the alternative when it fails. A ONE-CLICK retry, never automatic: a
+# HeyGen outage must not spend OpenRouter money without a human looking at the price.
+
+FALLBACK_MODEL = os.environ.get("PORTRENDER_FALLBACK_MODEL", orv.DEFAULT_TALKING_MODEL)
+
+
+def fallback_offer(man: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """What a retry on OpenRouter would cost, for a failed HeyGen job. None = no offer."""
+    if man.get("kind") != "video" or man.get("engine") != "heygen" \
+            or man.get("status") != "error" or man.get("retried_as"):
+        return None
+    if not characters.load(man["character"]).can_openrouter:
+        return None
+    est = quote(dict(man, model=FALLBACK_MODEL, resolution=""))
+    return {"engine": "openrouter", "model": FALLBACK_MODEL, "usd": est["usd"],
+            "seconds": est.get("seconds"), "resolution": est.get("resolution"),
+            "priced_from": est.get("priced_from"), "cap_usd": est["cap_usd"]}
+
+
+def retry_on_fallback(jid: str, *, confirm_usd: float) -> Dict[str, Any]:
+    """Queue the failed HeyGen job again on OpenRouter, at a price the operator saw.
+
+    Same character, same words or the same voice track. Spend is still checked in
+    _run_openrouter against ``confirm_usd``, the cap and the spend guard."""
+    old = jobs.read(jid)
+    offer = fallback_offer(old)
+    if not offer:
+        raise ValueError(f"{jid}: no OpenRouter retry on offer (only a failed HeyGen job, once)")
+    if offer["usd"] > offer["cap_usd"]:
+        raise ValueError(f"estimated ${offer['usd']:.2f} is over the per-clip cap ${offer['cap_usd']:.2f}")
+    audio = old.get("audio") or ""
+    new = create(character=old["character"], text="" if audio else old.get("prompt", ""),
+                 audio=audio, engine="openrouter", model=offer["model"],
+                 label=f"{old.get('label') or old['character']} · OpenRouter retry",
+                 aspect=old.get("aspect") or "9:16", notes=old.get("notes") or "",
+                 confirm_usd=float(confirm_usd))
+    new["retry_of"] = jid
+    jobs.write(new)
+    old["retried_as"] = new["id"]
+    old["fallback"] = None
+    jobs.write(old)
+    jobs.log(jid, f"retry on OpenRouter queued as {new['id']} (confirmed ${float(confirm_usd):.2f})")
+    return new
 
 
 def _duration(path: Path) -> Optional[float]:

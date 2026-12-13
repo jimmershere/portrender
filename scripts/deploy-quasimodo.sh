@@ -6,8 +6,7 @@
 #   scripts/deploy-quasimodo.sh --only portrender
 #   scripts/deploy-quasimodo.sh --no-start     # sync only
 #
-# Uses local81 when it is on PATH (house convention; scopes in each repo's .local81/config.ini),
-# otherwise the equivalent rsync. Either way: code is mirrored with --delete, runtime data
+# Mirrors with rsync --delete (see sync_one for why not `shiftmule deploy --scope`): runtime data
 # (data/, out/, uploads/, .vault/, node_modules/) and .env are never touched by the mirror.
 # The OpenAI key (/app/portrender/.env) is copied separately with scp, mode 600.
 set -euo pipefail
@@ -22,13 +21,12 @@ ssh "$HOST" 'mkdir -p /app/portrender /app/clemtock'
 
 sync_one() {  # $1 = repo dir, $2 = extra excludes (space separated)
   local dir="$1" ex="$2" name; name="$(basename "$dir")"
-  if command -v local81 >/dev/null 2>&1 && [ -f "$dir/.local81/config.ini" ]; then
-    ( cd "$dir" && local81 plan --scope "$name" && local81 deploy --latest --scope "$name" --allow-drift )
-  else
-    local args=(-az --delete --exclude .git --exclude .local81 --exclude .env --exclude __pycache__)
-    for e in $ex; do args+=(--exclude "$e"); done
-    rsync "${args[@]}" "$dir/" "$HOST:$dir/"
-  fi
+  # Plain rsync on purpose. Each repo also has a .shiftmule/config.ini scope, but
+  # `shiftmule plan` / `deploy --scope` has never been run from this box, and a
+  # --delete mirror is not the place to try a new path by accident.
+  local args=(-az --delete --exclude .git --exclude .shiftmule --exclude .local81 --exclude .env --exclude __pycache__)
+  for e in $ex; do args+=(--exclude "$e"); done
+  rsync "${args[@]}" "$dir/" "$HOST:$dir/"
   echo "==> synced $name"
 }
 

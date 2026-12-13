@@ -236,6 +236,49 @@ class TestVideoJobs(unittest.TestCase):
         self.assertFalse(video._has_alpha(flat))
         self.assertEqual(video.flatten_for_video(PNG), PNG)            # no alpha: untouched
 
+    def _failed_heygen(self, d):
+        """A HeyGen job whose clemtock run failed (no HeyGen call: subprocess is faked)."""
+        (Path(d) / "hen").mkdir()
+        (Path(d) / "hen" / "character.png").write_bytes(PNG)
+        man = video.create(character="hen", text="Fresh eggs at the stand today.",
+                           engine="openrouter", confirm_usd=1.0)
+        man["engine"], man["model"], man["confirm_usd"] = "heygen", "clemtock:heygen", None
+        from portrender import jobs
+        jobs.write(man)
+        failed = mock.Mock(returncode=1, stderr=b"HeyGen 503", stdout=b"")
+        with mock.patch.object(video, "clemtock_dir", return_value=Path(d)), \
+                mock.patch.object(video.subprocess, "run", return_value=failed), \
+                mock.patch.object(orv, "render") as r:
+            out = video.run(man["id"])
+        r.assert_not_called()                                   # a failure never spends by itself
+        return out
+
+    def test_heygen_failure_offers_a_priced_openrouter_retry(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(config, "BRANDS_DIR", Path(d)):
+            out = self._failed_heygen(d)
+        self.assertEqual(out["status"], "error")
+        self.assertEqual(out["fallback"]["model"], video.FALLBACK_MODEL)
+        self.assertGreater(out["fallback"]["usd"], 0)
+
+    def test_retry_queues_a_confirmed_openrouter_job_once(self):
+        from portrender import jobs
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(config, "BRANDS_DIR", Path(d)):
+            old = self._failed_heygen(d)
+            new = video.retry_on_fallback(old["id"], confirm_usd=old["fallback"]["usd"])
+            self.assertEqual((new["engine"], new["status"]), ("openrouter", "queued"))
+            self.assertEqual(new["retry_of"], old["id"])
+            self.assertEqual(new["confirm_usd"], old["fallback"]["usd"])
+            self.assertEqual(new["prompt"], old["prompt"])
+            again = jobs.read(old["id"])
+            self.assertEqual(again["retried_as"], new["id"])
+            self.assertIsNone(video.fallback_offer(again))
+            with self.assertRaises(ValueError):
+                video.retry_on_fallback(old["id"], confirm_usd=1.0)
+
+    def test_no_offer_for_other_engines_or_successes(self):
+        self.assertIsNone(video.fallback_offer({"kind": "video", "engine": "openrouter", "status": "error"}))
+        self.assertIsNone(video.fallback_offer({"kind": "video", "engine": "heygen", "status": "done"}))
+
     def test_heygen_is_still_the_default_engine(self):
         self.assertEqual(video.DEFAULT_ENGINE, os.environ.get("PORTRENDER_VIDEO_ENGINE", "heygen"))
 

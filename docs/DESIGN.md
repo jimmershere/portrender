@@ -80,7 +80,7 @@ exist, replace the table (or set `PORTRENDER_PRICE_JSON`) and the spend counter 
 ### Where it runs
 
 - **pop-os**: git checkout, `portrender serve` on 127.0.0.1 for local work.
-- **quasimodo**: `local81 deploy --scope portrender` target; `serve --iface enp2s0` (or the
+- **quasimodo**: `shiftmule deploy --scope portrender` target; `serve --iface enp2s0` (or the
   systemd user unit) → **http://quasimodo:3070** from pop-os. Addressed by name: the
   `192.168.0.28` lease here died 2026-09-26, and `0.0.0.0` also published this
   no-auth UI on quasimodo's household wifi. See `quasimodo.md`.

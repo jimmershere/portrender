@@ -28,13 +28,13 @@ venv/
 build/
 dist/
 
-# local81 state
-.local81/state/
-.local81/plans/
-.local81/runs/
-.local81/logs/
-.local81/*.lock
-.local81/pulled-logs/
+# shiftmule state
+.shiftmule/state/
+.shiftmule/plans/
+.shiftmule/runs/
+.shiftmule/logs/
+.shiftmule/*.lock
+.shiftmule/pulled-logs/
 
 # editors / OS
 .idea/

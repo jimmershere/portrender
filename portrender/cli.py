@@ -179,6 +179,32 @@ def cmd_video(a: argparse.Namespace) -> int:
     return 0 if man.get("status") == "done" else 1
 
 
+def cmd_retry(a: argparse.Namespace) -> int:
+    """Retry a failed HeyGen video job on OpenRouter: prints the price, spends only with --confirm."""
+    try:
+        offer = video_mod.fallback_offer(jobs.read(a.job))
+        if not offer:
+            print(f"portrender retry: {a.job}: no OpenRouter retry on offer "
+                  "(only a failed HeyGen job, once)", file=sys.stderr)
+            return 2
+        print(f"retry {a.job} on {offer['model']}: ~{offer.get('seconds') or 0:.1f}s, "
+              f"about ${offer['usd']:.2f} (cap ${offer['cap_usd']:.2f})", file=sys.stderr)
+        if not a.confirm:
+            print("not spent: add --confirm to render", file=sys.stderr)
+            return 0
+        man = video_mod.retry_on_fallback(a.job, confirm_usd=offer["usd"])
+    except (ValueError, RuntimeError, FileNotFoundError) as e:
+        print(f"portrender retry: {e}", file=sys.stderr)
+        return 2
+    print(f"queued {man['id']}  (retry of {a.job})", file=sys.stderr)
+    if a.queue_only:
+        _emit(jobs.summarize(man), a.json)
+        return 0
+    man = video_mod.run(man["id"])
+    _emit(jobs.summarize(man), a.json)
+    return 0 if man.get("status") == "done" else 1
+
+
 def cmd_clip(a: argparse.Namespace) -> int:
     """OpenRouter clip: text-to-video, or image-to-video from a still (JOB:N or a file)."""
     try:
@@ -349,7 +375,8 @@ def cmd_edit(a: argparse.Namespace) -> int:
     label = a.label or (f"edit-{jobs.read(j)['label']}" if parent else f"edit-{Path(a.source).stem}")
     man = jobs.create(kind="edit", prompt=text, label=label, brand=brand.slug if brand else None,
                       template=tpl.name if tpl else None, vars=user_vars, parent=parent, sources=sources,
-                      input_fidelity=a.fidelity, notes=a.notes or "", **p)
+                      input_fidelity=a.fidelity, notes=a.notes or "",
+                      tags=a.tags.split(",") if a.tags else [], **p)
     if a.mask:
         man["mask"] = str(Path(a.mask).resolve())
         jobs.write(man)
@@ -531,6 +558,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--queue-only", action="store_true", help="create the job, do not render")
     p.add_argument("--dry-run", action="store_true", help="no clemtock call, no spend")
     p.add_argument("--json", action="store_true"); p.set_defaults(fn=cmd_video)
+
+    p = sp.add_parser("retry", help="retry a failed HeyGen video on OpenRouter (prints the price; needs --confirm)")
+    p.add_argument("job")
+    p.add_argument("--confirm", action="store_true", help="spend the quoted amount")
+    p.add_argument("--queue-only", action="store_true")
+    p.add_argument("--json", action="store_true"); p.set_defaults(fn=cmd_retry)
 
     p = sp.add_parser("clip", help="OpenRouter video clip: b-roll or image-to-video (needs --confirm)")
     p.add_argument("-p", "--prompt", default="", help="what happens in the clip")

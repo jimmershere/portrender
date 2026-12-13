@@ -13,7 +13,7 @@ before any of this ran.
 | OpenAI key | `doctor --probe` → `{"ok": true}`; `GET /v1/models` → 200 |
 | portrender on pop-os | `http://127.0.0.1:3070` — `scripts/serve.sh start/stop/status` |
 | portrender on quasimodo | **`http://quasimodo:3070`** — systemd **user** unit, `linger=yes`, enabled at boot. Bound to `enp2s0` only since 2026-11-18 (was `0.0.0.0`, which also answered the household wifi). The `192.168.0.28` lease died 2026-09-26. |
-| local81 deploy | `local81/portrender-deploy.yml`, lint-clean, applied 2026-09-23 |
+| shiftmule deploy | `shiftmule/portrender-deploy.yml`, lint-clean, applied 2026-09-23 |
 | Printify | token live; shop `27415408` = *EarlBiggersDammit* (etsy channel), 113 products, 2646 blueprints readable |
 | Etsy app auth | keystring + shared secret valid; `openapi-ping` → `{"application_id":1518422772535}` |
 | Etsy shop id | resolved to **65833426** (`EarlBiggers`) via `findShops` |
@@ -92,13 +92,13 @@ but they are infrastructure details; say if that should change.
 
 ## Corrections to standing docs
 
-- **`local81` has no `plan`, `deploy` or `--scope`.** It is a playbook runner:
-  `run` / `lint` / `hosts` over YAML. The `.local81/config.ini` "scope" format in
-  this repo (and in clemtock and tee-empire) belongs to a tool that does not
-  exist on either host. `scripts/deploy-quasimodo.sh` has a
-  `command -v local81 && local81 plan --scope …` branch that would fail if
-  local81 were ever put on PATH; it currently works only because it falls through
-  to plain rsync. Use `local81/portrender-deploy.yml` instead.
+- **Superseded 2026-12-10.** This note used to say the runner (then "local81") had
+  no `plan`, `deploy` or `--scope`. The runner is now ShiftMule, it is installed
+  on pop-os, and it does have them; `.shiftmule/config.ini` is its scope format.
+  That scope deploy has still never been run from here, so
+  `scripts/deploy-quasimodo.sh` was changed to always use plain rsync rather
+  than switch paths just because the command appeared on PATH. Use
+  `shiftmule/portrender-deploy.yml`.
 - `/app/CLAUDE.md` says tee-empire is "not cloned on either host". It **is** at
   `/app/tee-empire` on pop-os, configured, with 113 live Printify products. It is
   absent on quasimodo (so `doctor` there reports `tee_empire_present: false`,
@@ -106,7 +106,7 @@ but they are infrastructure details; say if that should change.
 
 ## Not touched — open questions, ask before acting
 
-- **TE-10 / `floor2`.** `/app/tee-empire/.local81/config.ini` still points
+- **TE-10 / `floor2`.** `/app/tee-empire/.shiftmule/config.ini` still points
   `rsync --delete` at `floor2:/home/floor2/tee-empire` (192.168.1.206), a host in
   no workspace doc and not part of the pop-os + quasimodo fleet. 16 `.206`
   references remain in tee-empire's Python. `empire drop` pushes to Mission
