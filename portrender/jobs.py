@@ -23,7 +23,7 @@ import time
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional
 
-from . import config, openai_images, openrouter_images, prompts
+from . import config, matte, openai_images, openrouter_images, prompts
 from .brands import Brand
 
 MANIFEST = "render.json"
@@ -203,6 +203,7 @@ def run(jid: str, *, api_key: Optional[str] = None, dry_run: bool = False) -> Di
     d = job_dir(jid)
     ext = man.get("output_format", "png")
     t0 = time.time()
+    use_matte = False
     try:
         if dry_run:
             log(jid, "dry-run: writing placeholder PNGs, no API call")
@@ -215,9 +216,17 @@ def run(jid: str, *, api_key: Optional[str] = None, dry_run: bool = False) -> Di
                 log(jid, "note: masks are not sent to OpenRouter; the prompt must say what to change")
             log(jid, f"{man['kind']} via openrouter {man['model']} n={man['n']} size={man['size']} "
                      f"q={man['quality']} refs={len(refs)} cap=${config.MAX_JOB_USD:.2f}")
+            send, bg = man["prompt"], man["background"]
+            use_matte = ext == "png" and matte.needed(man["model"], bg, send)
+            if bg == "auto" and matte.wants_alpha(bg, send) and matte.supports_alpha(man["model"]):
+                bg = "transparent"                     # the prompt asks for it; the model can do it
+            if use_matte:
+                send, bg = matte.matte_prompt(send), "auto"
+                man["sent_prompt"] = send
+                log(jid, f"{man['model']} has no alpha: rendering on a {matte.MATTE} matte to key out")
             res = openrouter_images.generate(
-                man["prompt"], api_key=key, model=man["model"], n=man["n"], size=man["size"],
-                quality=man["quality"], background=man["background"], output_format=ext,
+                send, api_key=key, model=man["model"], n=man["n"], size=man["size"],
+                quality=man["quality"], background=bg, output_format=ext,
                 references=refs, max_usd=config.MAX_JOB_USD, log=lambda m: log(jid, m))
             blobs, revised, usage = res.images, res.revised_prompts, res.usage
         elif man["kind"] == "edit":
@@ -232,16 +241,23 @@ def run(jid: str, *, api_key: Optional[str] = None, dry_run: bool = False) -> Di
                 input_fidelity=man.get("input_fidelity"), log=lambda m: log(jid, m))
             blobs, revised, usage = res.images, res.revised_prompts, res.usage
         else:
-            log(jid, f"generate via {man['model']} n={man['n']} size={man['size']} q={man['quality']} bg={man['background']}")
+            bg = man["background"]
+            if bg == "auto" and ext in ("png", "webp") and matte.wants_alpha(bg, man["prompt"]):
+                bg = "transparent"                     # the prompt asks for it; gpt-image can do it
+            log(jid, f"generate via {man['model']} n={man['n']} size={man['size']} q={man['quality']} bg={bg}")
             res = openai_images.generate(
                 man["prompt"], api_key=key, model=man["model"], n=man["n"], size=man["size"],
-                quality=man["quality"], background=man["background"], output_format=ext,
+                quality=man["quality"], background=bg, output_format=ext,
                 log=lambda m: log(jid, m))
             blobs, revised, usage = res.images, res.revised_prompts, res.usage
         images: List[Dict[str, Any]] = []
+        keyed = 0
         for i, blob in enumerate(blobs, start=1):
             fname = f"{i:02d}.{ext}"
             (d / fname).write_bytes(blob)
+            if use_matte and matte.key(d / fname):
+                keyed += 1
+                blob = (d / fname).read_bytes()
             has_thumb = _thumb(d / fname, d / "thumbs" / f"{i:02d}.png")
             images.append({
                 "file": fname, "thumb": f"thumbs/{i:02d}.png" if has_thumb else None,
@@ -250,6 +266,9 @@ def run(jid: str, *, api_key: Optional[str] = None, dry_run: bool = False) -> Di
             })
         man["images"] = images
         man["usage"] = usage
+        if use_matte:
+            man["matte"] = matte.record(keyed, len(images))
+            log(jid, f"matte: keyed {keyed}/{len(images)} to transparency")
         if isinstance(usage, dict) and usage.get("cost_usd") is not None:
             man["cost_usd"] = usage["cost_usd"]          # billed, from OpenRouter
             man["cost_estimate"] = usage["cost_usd"]
