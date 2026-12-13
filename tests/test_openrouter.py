@@ -133,6 +133,33 @@ class TestJobRouting(unittest.TestCase):
         self.assertEqual(out["cost_usd"], 0.015)
         self.assertEqual(g.call_args.kwargs["max_usd"], config.MAX_JOB_USD)
 
+    def test_no_alpha_model_renders_on_a_matte_and_keys_it(self):
+        man = jobs.create(kind="generate", prompt="Sticker isolated on a transparent background.", label="t",
+                          brand=None, template=None, vars={}, model="black-forest-labs/flux-3-1-image", n=1,
+                          size="1024x1024", quality="low", background="transparent")
+        fake = orim.ImageResult(images=[PNG], revised_prompts=[None], usage={"provider": "openrouter", "cost_usd": 0.0075})
+        with mock.patch.object(config, "spend_guard_refusal", return_value=None), \
+                mock.patch.object(orim, "generate", return_value=fake) as g, \
+                mock.patch("portrender.matte.key", return_value=True) as k:
+            out = jobs.run(man["id"], api_key="k")
+        sent = g.call_args.args[0]
+        self.assertNotIn("transparent", sent.lower())
+        self.assertIn("#00B140", sent)
+        self.assertEqual(g.call_args.kwargs["background"], "auto")
+        self.assertEqual(out["prompt"], "Sticker isolated on a transparent background.")   # what was asked
+        self.assertEqual(out["sent_prompt"], sent)
+        self.assertEqual((out["matte"]["keyed"], out["matte"]["of"]), (1, 1))
+        self.assertEqual(k.call_count, 1)
+        # a model with real alpha is left alone
+        man = jobs.create(kind="generate", prompt="Sticker isolated on a transparent background.", label="t",
+                          brand=None, template=None, vars={}, model="openai/gpt-image-2.5-flare", n=1,
+                          size="1024x1024", quality="low", background="transparent")
+        with mock.patch.object(config, "spend_guard_refusal", return_value=None), \
+                mock.patch.object(orim, "generate", return_value=fake) as g:
+            out = jobs.run(man["id"], api_key="k")
+        self.assertEqual(g.call_args.kwargs["background"], "transparent")
+        self.assertNotIn("matte", out)
+
     def test_estimate_over_cap_refuses_before_any_call(self):
         man = self._job("openai/gpt-image-2.6-flare", n=10)       # ~$2.00 > cap? 10 x 0.20 = 2.00
         with mock.patch.object(config, "MAX_JOB_USD", 1.0), \
