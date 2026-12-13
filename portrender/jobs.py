@@ -218,6 +218,8 @@ def run(jid: str, *, api_key: Optional[str] = None, dry_run: bool = False) -> Di
                      f"q={man['quality']} refs={len(refs)} cap=${config.MAX_JOB_USD:.2f}")
             send, bg = man["prompt"], man["background"]
             use_matte = ext == "png" and matte.needed(man["model"], bg, send)
+            if bg == "auto" and matte.wants_alpha(bg, send) and matte.supports_alpha(man["model"]):
+                bg = "transparent"                     # the prompt asks for it; the model can do it
             if use_matte:
                 send, bg = matte.matte_prompt(send), "auto"
                 man["sent_prompt"] = send
@@ -239,10 +241,13 @@ def run(jid: str, *, api_key: Optional[str] = None, dry_run: bool = False) -> Di
                 input_fidelity=man.get("input_fidelity"), log=lambda m: log(jid, m))
             blobs, revised, usage = res.images, res.revised_prompts, res.usage
         else:
-            log(jid, f"generate via {man['model']} n={man['n']} size={man['size']} q={man['quality']} bg={man['background']}")
+            bg = man["background"]
+            if bg == "auto" and ext in ("png", "webp") and matte.wants_alpha(bg, man["prompt"]):
+                bg = "transparent"                     # the prompt asks for it; gpt-image can do it
+            log(jid, f"generate via {man['model']} n={man['n']} size={man['size']} q={man['quality']} bg={bg}")
             res = openai_images.generate(
                 man["prompt"], api_key=key, model=man["model"], n=man["n"], size=man["size"],
-                quality=man["quality"], background=man["background"], output_format=ext,
+                quality=man["quality"], background=bg, output_format=ext,
                 log=lambda m: log(jid, m))
             blobs, revised, usage = res.images, res.revised_prompts, res.usage
         images: List[Dict[str, Any]] = []

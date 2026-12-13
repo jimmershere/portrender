@@ -159,6 +159,14 @@ class TestJobRouting(unittest.TestCase):
             out = jobs.run(man["id"], api_key="k")
         self.assertEqual(g.call_args.kwargs["background"], "transparent")
         self.assertNotIn("matte", out)
+        # a free-form prompt that asks for it gets the parameter on an alpha model
+        man = jobs.create(kind="generate", prompt="Hens. Background: fully transparent.", label="t",
+                          brand=None, template=None, vars={}, model="openai/gpt-image-2.5-flare", n=1,
+                          size="1024x1024", quality="low", background="auto")
+        with mock.patch.object(config, "spend_guard_refusal", return_value=None), \
+                mock.patch.object(orim, "generate", return_value=fake) as g:
+            jobs.run(man["id"], api_key="k")
+        self.assertEqual(g.call_args.kwargs["background"], "transparent")
 
     def test_estimate_over_cap_refuses_before_any_call(self):
         man = self._job("openai/gpt-image-2.6-flare", n=10)       # ~$2.00 > cap? 10 x 0.20 = 2.00

@@ -22,8 +22,14 @@ class MatteCase(unittest.TestCase):
             self.assertFalse(matte.needed(m, "transparent", STICKER), m)
 
     def test_prompt_loses_every_transparent_phrase(self):
-        out = matte.matte_prompt(STICKER + "\nKeep it on transparent. A transparent background, please.")
-        self.assertNotIn("transparent", out.lower())
+        out = matte.matte_prompt(STICKER + "\nKeep it on transparent. A transparent background, please.\n"
+                                 "Background: fully transparent, with no fill, no scenery.")
+        self.assertNotIn("transparen", out.lower())
+        self.assertIn("Background: flat chroma-green (#00B140), with no fill", out)
+        # free-form phrasings are detected; transparency of an OBJECT is not a background
+        self.assertTrue(matte.wants_alpha("auto", "Background: fully transparent, no floor."))
+        self.assertTrue(matte.wants_alpha("auto", "set against a transparent backdrop"))
+        self.assertFalse(matte.wants_alpha("auto", "a transparent glass jar of honey on a wooden table"))
         self.assertIn(matte.MATTE, out)
         self.assertIn("No checkerboard", out)
 

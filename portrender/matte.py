@@ -27,8 +27,12 @@ from typing import Dict, Optional
 
 MATTE = "#00B140"
 ALPHA_MODELS = ("gpt-image", "chatgpt-image", "openai/", "bytedance-seed/seedream")
-_PHRASE = re.compile(r"\b(?:isolated\s+)?on\s+(?:a\s+)?transparent(?:\s+\([^)]*\))?\s+background\b"
-                     r"|\btransparent\s+background\b|\bon\s+transparent\b", re.I)
+# "transparent" tied to a background, in any of the ways prompts say it:
+# "isolated on a transparent background", "Background: fully transparent", "on transparent".
+_T = r"(?:fully\s+|completely\s+|totally\s+|100%\s+)?transparen(?:t|cy)\b"
+_PHRASE = re.compile(rf"\b(?:background|backdrop)\b[^.\n]{{0,40}}?{_T}|{_T}[^.\n]{{0,40}}?\b(?:background|backdrop)\b"
+                     rf"|\bon\s+(?:a\s+)?transparen(?:t|cy)\b", re.I)
+_WORD = re.compile(_T, re.I)
 LINE = (f"Background: one flat, perfectly uniform chroma-green {MATTE} filling the canvas edge to edge. "
         "No checkerboard, no pattern, no texture, no gradient, no shadow on it. "
         f"Never use that green ({MATTE}) anywhere in the artwork itself.")
@@ -49,7 +53,7 @@ def needed(model: str, background: Optional[str], prompt: str) -> bool:
 
 def matte_prompt(prompt: str) -> str:
     """The prompt as sent to a no-alpha model."""
-    out = _PHRASE.sub(f"isolated on a flat chroma-green ({MATTE}) background", prompt or "")
+    out = _PHRASE.sub(lambda m: _WORD.sub(f"flat chroma-green ({MATTE})", m.group(0)), prompt or "")
     return out.rstrip() + "\n" + LINE
 
 
