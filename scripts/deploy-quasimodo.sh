@@ -24,7 +24,7 @@ sync_one() {  # $1 = repo dir, $2 = extra excludes (space separated)
   # Plain rsync on purpose. Each repo also has a .shiftmule/config.ini scope, but
   # `shiftmule plan` / `deploy --scope` has never been run from this box, and a
   # --delete mirror is not the place to try a new path by accident.
-  local args=(-az --delete --exclude .git --exclude .shiftmule --exclude .local81 --exclude .env --exclude __pycache__)
+  local args=(-az --delete --exclude .git --exclude .shiftmule --exclude .env --exclude __pycache__)
   for e in $ex; do args+=(--exclude "$e"); done
   rsync "${args[@]}" "$dir/" "$HOST:$dir/"
   echo "==> synced $name"

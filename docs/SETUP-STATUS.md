@@ -92,7 +92,7 @@ but they are infrastructure details; say if that should change.
 
 ## Corrections to standing docs
 
-- **Superseded 2026-12-10.** This note used to say the runner (then "local81") had
+- **Superseded 2026-12-10.** This note used to say the runner had
   no `plan`, `deploy` or `--scope`. The runner is now ShiftMule, it is installed
   on pop-os, and it does have them; `.shiftmule/config.ini` is its scope format.
   That scope deploy has still never been run from here, so
