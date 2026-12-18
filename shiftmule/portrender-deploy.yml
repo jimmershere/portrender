@@ -66,7 +66,7 @@ tasks:
     sync:
       src: "/app/portrender/"
       dest: "{{ portrender_dir }}"
-      exclude: [".git", ".env", "data", ".shiftmule", ".local81", "__pycache__", ".venv", "*.bundle"]
+      exclude: [".git", ".env", "data", ".shiftmule", "__pycache__", ".venv", "*.bundle"]
       delete: true
 
   - name: mirror clemtock code (never out/, uploads/, .vault/, node_modules/, .env)
