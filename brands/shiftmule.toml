@@ -1,0 +1,32 @@
+# ShiftMule — https://github.com/jimmershere/shiftmule  (docs: https://jimmershere.github.io/shiftmule/)
+# Facts below come from the shiftmule repo: README.md (tagline, "Meet Grady"), mkdocs.yml,
+# docs/assets/ (artwork) and the colours sampled from the mascot PNG on 2026-12-10.
+# Unknown is left blank on purpose. Nothing here is secret.
+slug = "shiftmule"
+name = "ShiftMule"
+tagline = "Agentless deployment and runbooks for Linux fleets. Check the plan. Run the job. Leave a record."
+location = ""
+audience = "Linux operators and sysadmins who run a handful to a few hundred servers over SSH"
+voice = "plain-spoken, operator-to-operator, short declaratives, dry humour, no hype; the slogan is \"Don't be an @$$. ShiftMule it.\""
+style = "bold cartoon sticker art with thick dark outlines and flat colour, in the manner of the Grady mascot; retro block-and-bubble lettering for the wordmark; terminal monospace for supporting lines"
+palette = ["#F36306 hi-vis orange (vest, 'Mule')", "#222E43 navy (runbook, 'Shift')", "#EACFB3 tan (shirt, outline)", "#6B5B56 mule grey-brown", "#050505 ink outline", "#FBF6EC cream (card background)"]
+fonts = "wordmark is artwork, not a font; supporting text in a monospace"
+products = ["open-source CLI", "documentation site", "tutorials"]
+notes = "Open-source tool, MIT. Imagery should stay on the three beats of the tagline: a plan being read, a job being run, a record being kept. Grady is steady and unimpressed, never frantic."
+
+[mascot]
+name = "Grady"
+desc = "a grey-brown mule with tall ears and a level, half-lidded stare; tan work shirt, hi-vis orange vest with grey reflective bands, a name tag reading Grady; holds a navy runbook with an orange bookmark against his chest"
+# reference image for edits / identity-locked renders
+ref = "/app/clemtock/assets/mascots/shiftmule-grady.png"
+
+[lanes]
+house = ["Check the plan.", "Run the job.", "Leave a record."]
+novelty = ["Don't be an @$$. ShiftMule it."]
+
+[links]
+site = "https://jimmershere.github.io/shiftmule/"
+repo = "https://github.com/jimmershere/shiftmule"
+
+[handoff]
+clemtock_category = "mascots"
